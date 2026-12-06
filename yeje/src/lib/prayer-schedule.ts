@@ -81,45 +81,45 @@ export function getRosterSlotForDate(
   return { serviceDate, weekDiff, index };
 }
 
-export interface RosterRowDateInfo {
+export interface RollingRosterRow {
+  rosterIdx: number;
+  originalNumber: number;
   isoDate: string;
   label: string;
-  badge: "done" | "today" | "next" | null;
+  badge: "today" | "next" | null;
 }
 
 /**
- * Computes each roster row's scheduled Sunday date for the current active cycle.
+ * Computes rolling display order starting from the upcoming Sunday (inclusive of today if Sunday).
+ * Passed Sundays rotate to the bottom while keeping their original 1-based roster number.
+ * Example (N=18, Anchor=2026-12-06):
+ * - On 2026-12-06 (Sun): [1] 2026-12-06, [2] 2026-12-13, ..., [18] 2027-04-04
+ * - On 2026-12-07 (Mon): [2] 2026-12-13, [3] 2026-12-20, ..., [18] 2027-04-04, [1] 2027-04-11
  */
-export function computeRosterRowDates(
+export function computeRollingRosterSchedule(
   rosterLength: number,
   todayStr?: string
-): RosterRowDateInfo[] {
+): RollingRosterRow[] {
   if (rosterLength <= 0) return [];
   const today = todayStr || todayIsoKL();
   const nextSun = upcomingSunday(today);
-  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-  const weeksFromAnchor = Math.round(
-    (parseUtcDate(nextSun).getTime() - parseUtcDate(ANCHOR_SUNDAY).getTime()) /
-      msPerWeek
-  );
-  const cycleOffset =
-    weeksFromAnchor >= 0 ? Math.floor(weeksFromAnchor / rosterLength) : 0;
+  const { index: startIdx } = getRosterSlotForDate(nextSun, rosterLength);
+  if (startIdx < 0) return [];
 
-  // Next upcoming Sunday AFTER today (if today is 2026-12-06 Sunday, next week is 2026-12-13)
-  const nextUpcomingAfterToday =
-    nextSun === today ? addDaysIso(nextSun, 7) : nextSun;
+  const isTodaySunday = nextSun === today;
 
-  return Array.from({ length: rosterLength }, (_, idx) => {
-    const isoDate = addDaysIso(
-      ANCHOR_SUNDAY,
-      (cycleOffset * rosterLength + idx) * 7
-    );
-    let badge: "done" | "today" | "next" | null = null;
-    if (isoDate < today) badge = "done";
-    else if (isoDate === today) badge = "today";
-    else if (isoDate === nextUpcomingAfterToday) badge = "next";
-
+  return Array.from({ length: rosterLength }, (_, k) => {
+    const rosterIdx = (startIdx + k) % rosterLength;
+    const isoDate = addDaysIso(nextSun, k * 7);
+    let badge: "today" | "next" | null = null;
+    if (isoDate === today) {
+      badge = "today";
+    } else if ((!isTodaySunday && k === 0) || (isTodaySunday && k === 1)) {
+      badge = "next";
+    }
     return {
+      rosterIdx,
+      originalNumber: rosterIdx + 1,
       isoDate,
       label: formatKoreanDate(isoDate),
       badge,

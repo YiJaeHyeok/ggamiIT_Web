@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import "@/styles/studio-theme.css";
-import { computeRosterRowDates } from "@/lib/prayer-schedule";
+import {
+  ANCHOR_SUNDAY,
+  computeRollingRosterSchedule,
+  formatKoreanDate,
+  upcomingSunday,
+} from "@/lib/prayer-schedule";
 
 interface RosterMember {
   id: string;
@@ -15,6 +20,7 @@ interface RosterMember {
 export function PrayerManager() {
   const [roster, setRoster] = useState<RosterMember[]>([]);
   const [newName, setNewName] = useState("");
+  const [newPosition, setNewPosition] = useState("");
   const [newNote, setNewNote] = useState("");
   const [swapSource, setSwapSource] = useState<RosterMember | null>(null);
   const [swapTargetId, setSwapTargetId] = useState<string>("");
@@ -38,8 +44,8 @@ export function PrayerManager() {
     loadRoster();
   }, [loadRoster]);
 
-  const rowDates = useMemo(
-    () => computeRosterRowDates(roster.length),
+  const rollingRows = useMemo(
+    () => computeRollingRosterSchedule(roster.length),
     [roster.length]
   );
 
@@ -50,19 +56,39 @@ export function PrayerManager() {
     setErr("");
     setMsg("");
     try {
+      const payload: { name: string; note: string; position?: number } = {
+        name: newName.trim(),
+        note: newNote.trim(),
+      };
+      if (newPosition.trim() !== "") {
+        const parsedPos = Number(newPosition.trim());
+        if (!Number.isInteger(parsedPos) || parsedPos < 1) {
+          setErr("순번은 1 이상의 숫자로 입력해주세요.");
+          return;
+        }
+        payload.position = parsedPos;
+      }
+
       const res = await fetch("/api/prayer/roster", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName.trim(), note: newNote.trim() }),
+        body: JSON.stringify(payload),
       });
       const j = await res.json();
       if (!res.ok) {
         setErr(j.error || "명단 추가에 실패했습니다.");
       } else {
         setNewName("");
+        setNewPosition("");
         setNewNote("");
-        setMsg(`'${j.member.name}' 님이 로테이션 명단에 추가되었습니다.`);
-        await loadRoster();
+        if (Array.isArray(j.roster)) {
+          setRoster(j.roster);
+        } else {
+          await loadRoster();
+        }
+        setMsg(
+          `'${j.member.name}' 님이 ${j.member.sort_order}번 순번으로 추가되었습니다.`
+        );
       }
     } finally {
       setBusy(false);
@@ -134,7 +160,10 @@ export function PrayerManager() {
             <div>
               <h1 className="studio-title">대표기도 로테이션</h1>
               <p className="studio-subtitle">
-                총 {roster.length}명 · 기준일(2026년 12월 6일)부터 매주 주일 날짜가 자동 계산됩니다.
+                총 {roster.length}명 · 기준 주일 {formatKoreanDate(ANCHOR_SUNDAY)} · 다가오는 주일{" "}
+                <strong style={{ color: "var(--accent)" }}>
+                  {formatKoreanDate(upcomingSunday())}
+                </strong>
               </p>
             </div>
           </div>
@@ -146,11 +175,22 @@ export function PrayerManager() {
             onSubmit={handleAddMember}
             style={{
               display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) auto",
+              gridTemplateColumns: "92px minmax(0, 1.2fr) minmax(0, 1fr) auto",
               gap: 8,
               alignItems: "center",
             }}
           >
+            <input
+              className="studio-input"
+              type="number"
+              min={1}
+              max={roster.length + 1}
+              value={newPosition}
+              onChange={(e) => setNewPosition(e.target.value)}
+              placeholder={`순번 (${roster.length + 1})`}
+              aria-label="삽입할 순번 (선택)"
+              title="원하는 순번을 넣으면 기존 해당 순번부터 한 칸씩 뒤로 밀립니다"
+            />
             <input
               className="studio-input"
               type="text"
@@ -177,76 +217,86 @@ export function PrayerManager() {
             </button>
           </form>
 
-          <ol
-            style={{
-              listStyle: "none",
-              margin: 0,
-              padding: 0,
-              display: "grid",
-              gap: 8,
-            }}
-          >
-            {roster.map((member, idx) => {
-              const dateInfo = rowDates[idx];
-              return (
-                <li
-                  key={member.id}
-                  className={`prayer-row ${dateInfo?.badge === "next" ? "is-next" : ""}`}
-                >
-                  <div className="prayer-row-left">
-                    <span className="prayer-num">{idx + 1}</span>
-                    <div>
-                      <strong style={{ fontSize: 14.5, color: "var(--ink)" }}>
-                        {member.name}
-                      </strong>
-                      {member.note && (
-                        <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
-                          {member.note}
-                        </div>
-                      )}
+          {roster.length === 0 ? (
+            <div
+              className="studio-subcard"
+              style={{ textAlign: "center", padding: "32px 18px", display: "grid", gap: 6 }}
+            >
+              <strong style={{ fontSize: 15, color: "var(--ink)" }}>
+                등록된 대표기도 명단이 없습니다
+              </strong>
+              <p style={{ margin: 0, fontSize: 13, color: "var(--muted)" }}>
+                위 입력란에 이름과 직분(예: 이종성 장로)을 입력해 첫 번째 순번을 추가해 주세요.
+              </p>
+            </div>
+          ) : (
+            <ol
+              style={{
+                listStyle: "none",
+                margin: 0,
+                padding: 0,
+                display: "grid",
+                gap: 8,
+              }}
+            >
+              {rollingRows.map((row) => {
+                const member = roster[row.rosterIdx];
+                if (!member) return null;
+                return (
+                  <li
+                    key={member.id}
+                    className={`prayer-row ${row.badge === "next" ? "is-next" : ""}`}
+                  >
+                    <div className="prayer-row-left">
+                      <span className="prayer-num">{row.originalNumber}</span>
+                      <div>
+                        <strong style={{ fontSize: 14.5, color: "var(--ink)" }}>
+                          {member.name}
+                        </strong>
+                        {member.note && (
+                          <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2 }}>
+                            {member.note}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="prayer-row-right">
-                    {dateInfo && (
-                      <>
-                        <span className="prayer-date">{dateInfo.label}</span>
-                        {dateInfo.badge === "done" && (
-                          <span className="studio-badge studio-badge-muted">완료</span>
-                        )}
-                        {dateInfo.badge === "today" && (
-                          <span className="studio-badge studio-badge-green">이번 주</span>
-                        )}
-                        {dateInfo.badge === "next" && (
-                          <span className="studio-badge studio-badge-cream">다음 주일</span>
-                        )}
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      className="studio-btn studio-btn-sm"
-                      disabled={busy || roster.length < 2}
-                      onClick={() => {
-                        setSwapSource(member);
-                        const firstOther = roster.find((m) => m.id !== member.id);
-                        setSwapTargetId(firstOther?.id ?? "");
-                      }}
-                    >
-                      교체
-                    </button>
-                    <button
-                      type="button"
-                      className="studio-btn studio-btn-sm studio-btn-danger"
-                      disabled={busy}
-                      onClick={() => handleDeleteMember(member)}
-                    >
-                      삭제
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
+                    <div className="prayer-row-right">
+                      <span className="prayer-date">{row.label}</span>
+                      {row.badge === "today" && (
+                        <span className="studio-badge studio-badge-green">이번 주</span>
+                      )}
+                      {row.badge === "next" && (
+                        <span className="studio-badge studio-badge-cream">다음 주일</span>
+                      )}
+                      <button
+                        type="button"
+                        className="studio-btn studio-btn-sm"
+                        disabled={busy || roster.length < 2}
+                        onClick={() => {
+                          setSwapSource(member);
+                          const firstOther = rollingRows
+                            .map((r) => roster[r.rosterIdx])
+                            .find((m) => m && m.id !== member.id);
+                          setSwapTargetId(firstOther?.id ?? "");
+                        }}
+                      >
+                        교체
+                      </button>
+                      <button
+                        type="button"
+                        className="studio-btn studio-btn-sm studio-btn-danger"
+                        disabled={busy}
+                        onClick={() => handleDeleteMember(member)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
         </section>
       </div>
 
@@ -272,13 +322,15 @@ export function PrayerManager() {
                 value={swapTargetId}
                 onChange={(e) => setSwapTargetId(e.target.value)}
               >
-                {roster.map((m, idx) =>
-                  m.id === swapSource.id ? null : (
+                {rollingRows.map((row) => {
+                  const m = roster[row.rosterIdx];
+                  if (!m || m.id === swapSource.id) return null;
+                  return (
                     <option key={m.id} value={m.id}>
-                      {idx + 1}. {m.name} ({rowDates[idx]?.label ?? ""})
+                      {row.originalNumber}. {m.name} ({row.label})
                     </option>
-                  )
-                )}
+                  );
+                })}
               </select>
             </div>
             <div className="studio-modal-actions">

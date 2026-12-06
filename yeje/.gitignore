@@ -1,0 +1,18 @@
+# Dependencies
+node_modules/
+.next/
+out/
+__pycache__/
+*.pyc
+.venv/
+
+# Local env & vercel
+.env.local
+.env*.local
+.vercel
+
+# Misc
+.DS_Store
+*.log
+
+.env*

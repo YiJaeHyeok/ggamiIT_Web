@@ -1,0 +1,305 @@
+/* Shared Dark Espresso Glass Theme for /prayer, /bulletin, /ppt, /admin */
+@import "./bulletin-studio.css";
+
+.yeje-studio-theme .studio-container {
+  width: min(1240px, calc(100% - clamp(28px, 6vw, 96px)));
+  margin-inline: auto;
+  padding: 24px 0 48px;
+}
+
+.yeje-studio-theme .studio-container-narrow {
+  width: min(820px, calc(100% - clamp(28px, 6vw, 96px)));
+  margin-inline: auto;
+  padding: 28px 0 56px;
+}
+
+.yeje-studio-theme .studio-card {
+  background: var(--surface, #211e1bd6);
+  border: 1px solid var(--line, #f4e9d633);
+  border-radius: 16px;
+  padding: 22px;
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
+}
+
+.yeje-studio-theme .studio-subcard {
+  background: rgba(22, 20, 19, 0.56);
+  border: 1px solid rgba(244, 233, 214, 0.16);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.yeje-studio-theme .studio-title {
+  margin: 0;
+  font: 600 22px/1.3 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+  color: var(--ink, #faf6ef);
+}
+
+.yeje-studio-theme .studio-subtitle {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--muted, #d1c9c0);
+}
+
+.yeje-studio-theme .studio-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  background: rgba(18, 16, 15, 0.65);
+  border: 1px solid rgba(244, 233, 214, 0.14);
+  padding: 5px;
+  border-radius: 12px;
+}
+
+.yeje-studio-theme .studio-tab {
+  border: 0;
+  background: transparent;
+  color: var(--muted, #d1c9c0);
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.yeje-studio-theme .studio-tab:hover {
+  color: var(--ink, #faf6ef);
+  background: rgba(244, 231, 209, 0.08);
+}
+
+.yeje-studio-theme .studio-tab.active {
+  background: #ebddc7;
+  color: #211b15;
+}
+
+.yeje-studio-theme .studio-btn-primary {
+  background: #ebddc7;
+  border-color: #ebddc7;
+  color: #211b15;
+  font-weight: 700;
+}
+
+.yeje-studio-theme .studio-btn-primary:hover:not(:disabled) {
+  background: #f5ebd9;
+  border-color: #f5ebd9;
+}
+
+.yeje-studio-theme .studio-btn-success {
+  background: rgba(167, 214, 159, 0.22);
+  border-color: rgba(167, 214, 159, 0.55);
+  color: #e4f7df;
+}
+
+.yeje-studio-theme .studio-btn-success:hover:not(:disabled) {
+  background: rgba(167, 214, 159, 0.34);
+}
+
+.yeje-studio-theme .studio-btn-danger {
+  background: rgba(220, 92, 92, 0.14);
+  border-color: rgba(248, 156, 156, 0.35);
+  color: #ffd4d4;
+}
+
+.yeje-studio-theme .studio-btn-danger:hover:not(:disabled) {
+  background: rgba(220, 92, 92, 0.28);
+}
+
+.yeje-studio-theme .studio-btn-sm {
+  min-height: 31px;
+  padding: 5px 10px;
+  font-size: 12px;
+  border-radius: 7px;
+}
+
+.yeje-studio-theme .studio-field {
+  display: grid;
+  gap: 6px;
+}
+
+.yeje-studio-theme .studio-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted, #d1c9c0);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.yeje-studio-theme .studio-input,
+.yeje-studio-theme .studio-textarea,
+.yeje-studio-theme .studio-select {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(244, 233, 214, 0.22);
+  background: var(--field, #161413a8);
+  color: var(--ink, #faf6ef);
+  font-size: 13.5px;
+  font-family: inherit;
+}
+
+.yeje-studio-theme .studio-select option {
+  background: #1f1b18;
+  color: #faf6ef;
+}
+
+.yeje-studio-theme .studio-input:focus,
+.yeje-studio-theme .studio-textarea:focus,
+.yeje-studio-theme .studio-select:focus {
+  outline: none;
+  border-color: var(--accent, #f1dab3);
+  box-shadow: 0 0 0 2px rgba(241, 218, 179, 0.2);
+}
+
+.yeje-studio-theme .studio-field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 680px) {
+  .yeje-studio-theme .studio-field-pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.yeje-studio-theme .studio-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.yeje-studio-theme .studio-badge-cream {
+  background: rgba(235, 221, 199, 0.22);
+  color: #f6e7cc;
+  border: 1px solid rgba(235, 221, 199, 0.42);
+}
+
+.yeje-studio-theme .studio-badge-green {
+  background: rgba(153, 214, 152, 0.18);
+  color: #c8f3c6;
+  border: 1px solid rgba(153, 214, 152, 0.4);
+}
+
+.yeje-studio-theme .studio-badge-muted {
+  background: rgba(255, 255, 255, 0.08);
+  color: #c7bfb6;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.yeje-studio-theme .studio-alert-ok {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(142, 204, 138, 0.16);
+  border: 1px solid rgba(142, 204, 138, 0.36);
+  color: #dcf7d9;
+  font-size: 13px;
+}
+
+.yeje-studio-theme .studio-alert-err {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(235, 102, 102, 0.18);
+  border: 1px solid rgba(235, 102, 102, 0.4);
+  color: #ffd7d7;
+  font-size: 13px;
+}
+
+.yeje-studio-theme .prayer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 15px;
+  border-radius: 11px;
+  border: 1px solid rgba(244, 233, 214, 0.15);
+  background: rgba(22, 19, 17, 0.52);
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.yeje-studio-theme .prayer-row.is-next {
+  border-color: rgba(235, 221, 199, 0.6);
+  background: rgba(235, 221, 199, 0.12);
+}
+
+.yeje-studio-theme .prayer-row-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.yeje-studio-theme .prayer-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: rgba(244, 231, 209, 0.12);
+  color: var(--accent, #f1dab3);
+}
+
+.yeje-studio-theme .prayer-row-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yeje-studio-theme .prayer-date {
+  font-size: 13px;
+  color: #efe3cf;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(10, 9, 8, 0.72);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.studio-modal-card {
+  width: min(440px, 100%);
+  background: rgba(33, 30, 27, 0.96);
+  border: 1px solid rgba(244, 233, 214, 0.28);
+  border-radius: 16px;
+  padding: 22px;
+  color: #faf6ef;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  display: grid;
+  gap: 14px;
+  font-family: 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+}
+
+.studio-modal-card h3 {
+  margin: 0;
+  font-size: 17px;
+  color: #faf6ef;
+}
+
+.studio-modal-card p {
+  margin: 0;
+  font-size: 13px;
+  color: #d1c9c0;
+}
+
+.studio-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}

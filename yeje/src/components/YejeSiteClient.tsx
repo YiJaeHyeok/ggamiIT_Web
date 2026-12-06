@@ -307,6 +307,7 @@ export function YejeSiteClient({
           <Link href="/prayer">대표기도</Link>
           <Link href="/bulletin">주보 만들기</Link>
           <Link href="/ppt">예배 PPT</Link>
+          <Link href="/downloads">유틸리티</Link>
           {profile.role === "admin" && <Link href="/admin">Admin 설정</Link>}
           <button type="button" onClick={handleLogout}>
             로그아웃

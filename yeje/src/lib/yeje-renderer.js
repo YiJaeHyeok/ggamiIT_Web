@@ -133,10 +133,7 @@ import core from './yeje-core.js';
       ${data.contact.email ? `<p class="yeje-footer-row"><strong${styleAttr}>이메일</strong><span><a class="yeje-contact-link" href="mailto:${e(data.contact.email)}">${e(data.contact.email)}</a></span></p>` : ''}
       ${renderSnsButtons(data.contact)}
       ${data.contact.messengerNote ? `<p>${e(data.contact.messengerNote)}</p>` : ''}
-      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px;">
-        <a class="yeje-footer-admin-link" href="/downloads" style="text-decoration:none;">유틸리티 다운로드</a>
-        <button type="button" class="yeje-footer-admin-link" data-open-admin>Admin</button>
-      </div>
+      <button type="button" class="yeje-footer-admin-link" data-open-admin>Admin</button>
     `;
   }
 
@@ -186,7 +183,10 @@ import core from './yeje-core.js';
                 <a href="#contact">연락처</a>
                 <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
               </nav>
-              <a class="tc-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
+              <div class="tc-mobile-actions">
+                <a class="tc-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
+                <button type="button" class="tc-mobile-quick tc-mobile-login" data-open-admin>LOGIN</button>
+              </div>
             </div>
           </header>
 
@@ -392,6 +392,10 @@ import core from './yeje-core.js';
             <a href="#contact">연락처</a>
             <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
           </nav>
+          <div class="tc-mobile-actions">
+            <a class="tc-mobile-quick tw-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
+            <button type="button" class="tc-mobile-quick tw-mobile-quick tc-mobile-login" data-open-admin>LOGIN</button>
+          </div>
         </div>
       </header>
 
@@ -590,7 +594,10 @@ import core from './yeje-core.js';
             ${data.contact.phone ? `<span>Tel: ${e(data.contact.phone)}</span>` : ''}
             ${data.contact.email ? `<span>${e(data.contact.email)}</span>` : ''}
           </div>
-          <a class="tc-mobile-quick" href="#wayfinding" style="color:#0b1b2b;border-color:#0b1b2b;background:transparent;">오시는 길 ↓</a>
+          <div class="tc-mobile-actions">
+            <a class="tc-mobile-quick tr-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
+            <button type="button" class="tc-mobile-quick tr-mobile-quick tc-mobile-login" data-open-admin>LOGIN</button>
+          </div>
         </div>
       </header>
 

@@ -6,7 +6,7 @@ import {
   SESSION_TIMEOUT_SEC,
 } from "@/lib/session-timeout";
 
-const PROTECTED_PREFIXES = ["/bulletin", "/prayer", "/ppt", "/admin"];
+const PROTECTED_PREFIXES = ["/bulletin", "/prayer", "/ppt", "/admin", "/downloads"];
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });

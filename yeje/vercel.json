@@ -1,0 +1,15 @@
+{
+  "framework": "nextjs",
+  "functions": {
+    "api/bulletin/*.py": {
+      "includeFiles": "py_engine/**"
+    },
+    "api/bible/*.py": {
+      "includeFiles": "py_engine/**"
+    },
+    "api/ppt/*.py": {
+      "includeFiles": "py_engine/**",
+      "maxDuration": 60
+    }
+  }
+}

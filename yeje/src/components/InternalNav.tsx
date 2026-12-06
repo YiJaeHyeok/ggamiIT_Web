@@ -1,9 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { UserProfile } from "@/lib/auth";
+import {
+  LAST_ACTIVITY_STORAGE_KEY,
+  SESSION_TIMEOUT_MS,
+} from "@/lib/session-timeout";
 
 export function formatUserLabel(profile: UserProfile): string {
   const roleLabel = profile.role === "admin" ? "관리자" : "사역자";
@@ -16,11 +20,106 @@ export function InternalNav({ profile }: { profile: UserProfile }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [remainingMin, setRemainingMin] = useState<number | null>(null);
+  const lastActivityRef = useRef<number>(Date.now());
+  const lastServerPingRef = useRef<number>(Date.now());
+  const loggingOutRef = useRef<boolean>(false);
+
+  const performLogout = useCallback(
+    async (isTimeout: boolean) => {
+      if (loggingOutRef.current) return;
+      loggingOutRef.current = true;
+      try {
+        localStorage.removeItem(LAST_ACTIVITY_STORAGE_KEY);
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } catch {
+        // ignore network errors during logout
+      }
+      if (isTimeout) {
+        router.push(`/login?reason=timeout&next=${encodeURIComponent(pathname)}`);
+      } else {
+        router.push("/");
+      }
+      router.refresh();
+    },
+    [pathname, router]
+  );
+
+  useEffect(() => {
+    const now = Date.now();
+    lastActivityRef.current = now;
+    lastServerPingRef.current = now;
+    try {
+      localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(now));
+    } catch {
+      // ignore
+    }
+
+    let lastRecorded = now;
+    const recordActivity = () => {
+      const ts = Date.now();
+      if (ts - lastRecorded < 15_000) return;
+      lastRecorded = ts;
+      lastActivityRef.current = ts;
+      setRemainingMin(null);
+      try {
+        localStorage.setItem(LAST_ACTIVITY_STORAGE_KEY, String(ts));
+      } catch {
+        // ignore
+      }
+      // Keep server-side sliding cookie alive every 5 minutes while user is active
+      if (ts - lastServerPingRef.current >= 5 * 60 * 1000) {
+        lastServerPingRef.current = ts;
+        fetch("/api/auth/me", { method: "GET" }).catch(() => {});
+      }
+    };
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LAST_ACTIVITY_STORAGE_KEY && e.newValue) {
+        const parsed = Number(e.newValue);
+        if (Number.isFinite(parsed) && parsed > lastActivityRef.current) {
+          lastActivityRef.current = parsed;
+          setRemainingMin(null);
+        }
+      }
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      "mousemove",
+      "mousedown",
+      "keydown",
+      "scroll",
+      "touchstart",
+      "click",
+    ];
+    events.forEach((ev) => window.addEventListener(ev, recordActivity, { passive: true }));
+    window.addEventListener("storage", onStorage);
+
+    const interval = window.setInterval(() => {
+      const elapsed = Date.now() - lastActivityRef.current;
+      const remainMs = SESSION_TIMEOUT_MS - elapsed;
+      if (remainMs <= 0) {
+        performLogout(true);
+      } else if (remainMs <= 5 * 60 * 1000) {
+        setRemainingMin(Math.max(1, Math.ceil(remainMs / 60_000)));
+      } else {
+        setRemainingMin(null);
+      }
+    }, 10_000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, recordActivity));
+      window.removeEventListener("storage", onStorage);
+      window.clearInterval(interval);
+    };
+  }, [performLogout]);
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/");
-    router.refresh();
+    await performLogout(false);
   }
 
   const userLabel = formatUserLabel(profile);
@@ -85,6 +184,13 @@ export function InternalNav({ profile }: { profile: UserProfile }) {
             </Link>
           )}
           <Link
+            href="/downloads"
+            onClick={() => setMenuOpen(false)}
+            className={`yeje-internal-nav-link ${pathname.startsWith("/downloads") ? "active" : ""}`}
+          >
+            유틸리티 다운로드
+          </Link>
+          <Link
             href="/"
             onClick={() => setMenuOpen(false)}
             className="yeje-internal-nav-link"
@@ -94,6 +200,14 @@ export function InternalNav({ profile }: { profile: UserProfile }) {
         </nav>
 
         <div className="yeje-internal-nav-user">
+          {remainingMin !== null && (
+            <span
+              className="studio-badge studio-badge-cream"
+              title="활동이 없으면 자동으로 로그아웃됩니다"
+            >
+              {remainingMin}분 후 자동 로그아웃
+            </span>
+          )}
           <span>{userLabel}</span>
           <button
             type="button"

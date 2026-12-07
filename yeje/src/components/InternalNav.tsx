@@ -5,12 +5,17 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { UserProfile } from "@/lib/auth";
 import {
+  ROLE_LABELS,
+  canAccessWorshipStudio,
+  canManageSite,
+} from "@/lib/roles";
+import {
   LAST_ACTIVITY_STORAGE_KEY,
   SESSION_TIMEOUT_MS,
 } from "@/lib/session-timeout";
 
 export function formatUserLabel(profile: UserProfile): string {
-  const roleLabel = profile.role === "admin" ? "관리자" : "사역자";
+  const roleLabel = ROLE_LABELS[profile.role] ?? profile.role;
   const name = (profile.display_name || profile.username || "").trim();
   if (!name || name === roleLabel) return roleLabel;
   return `${name} (${roleLabel})`;
@@ -158,23 +163,20 @@ export function InternalNav({ profile }: { profile: UserProfile }) {
             onClick={() => setMenuOpen(false)}
             className={`yeje-internal-nav-link ${pathname.startsWith("/prayer") ? "active" : ""}`}
           >
-            대표기도 로테이션
+            대표기도/헌금위원
           </Link>
-          <Link
-            href="/bulletin"
-            onClick={() => setMenuOpen(false)}
-            className={`yeje-internal-nav-link ${pathname.startsWith("/bulletin") ? "active" : ""}`}
-          >
-            주보 만들기
-          </Link>
-          <Link
-            href="/ppt"
-            onClick={() => setMenuOpen(false)}
-            className={`yeje-internal-nav-link ${pathname.startsWith("/ppt") ? "active" : ""}`}
-          >
-            예배 PPT 만들기
-          </Link>
-          {profile.role === "admin" && (
+          {canAccessWorshipStudio(profile.role) && (
+            <Link
+              href="/bulletin"
+              onClick={() => setMenuOpen(false)}
+              className={`yeje-internal-nav-link ${
+                pathname.startsWith("/bulletin") || pathname.startsWith("/ppt") ? "active" : ""
+              }`}
+            >
+              PPT/주보
+            </Link>
+          )}
+          {canManageSite(profile.role) && (
             <Link
               href="/admin"
               onClick={() => setMenuOpen(false)}

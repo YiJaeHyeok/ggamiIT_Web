@@ -7,7 +7,9 @@ import core from "@/lib/yeje-core.js";
 import { renderThemeHtml } from "@/lib/yeje-renderer.js";
 import type { ChurchSiteData } from "@/lib/site-data";
 import type { UserProfile } from "@/lib/auth";
+import { canAccessWorshipStudio, canManageSite, defaultLandingPath } from "@/lib/roles";
 import { formatUserLabel } from "@/components/InternalNav";
+import { mountPixelLogo } from "@/lib/pixel-logo";
 
 const YejeSiteHtml = memo(function YejeSiteHtml({
   html,
@@ -43,8 +45,7 @@ export function YejeSiteClient({
   const [lightbox, setLightbox] = useState<{ src: string; alt: string } | null>(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
 
-  const previewTheme =
-    profile?.role === "admin" ? searchParams.get("theme") : null;
+  const previewTheme = searchParams.get("theme");
   const activeTheme = core.normalizeThemeId(
     previewTheme || initialData.activeTheme || "c"
   );
@@ -73,9 +74,32 @@ export function YejeSiteClient({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const revealEls = Array.from(root.querySelectorAll("[data-reveal]"));
+    const scrollZoomEls = Array.from(
+      root.querySelectorAll("[data-scroll-zoom]")
+    ) as HTMLElement[];
+
+    if (!prefersReducedMotion()) {
+      document.body.classList.add("yeje-motion-ready");
+    }
+
+    const settleScrollZoom = (el: HTMLElement) => {
+      el.style.transform = "translate3d(0, 0, 0) scale(1)";
+      el.style.opacity = "1";
+      el.style.borderRadius = "14px";
+      const innerImg = el.querySelector("[data-scroll-zoom-img]") as HTMLElement | null;
+      if (innerImg) innerImg.style.transform = "scale(1)";
+    };
+
     const revealAll = () => {
       revealEls.forEach((el) => el.classList.add("is-revealed"));
+      scrollZoomEls.forEach(settleScrollZoom);
     };
+
+    // Mount pure-white HTML5 Canvas pixel-particle logo into [data-pixel-logo-slot]
+    const pixelCleanups: Array<() => void> = [];
+    root.querySelectorAll("[data-pixel-logo-slot]").forEach((slot) => {
+      pixelCleanups.push(mountPixelLogo(slot as HTMLElement));
+    });
 
     let observer: IntersectionObserver | null = null;
 
@@ -111,10 +135,41 @@ export function YejeSiteClient({
 
       // Ensure elements already above or within viewport are always revealed
       const vh = window.innerHeight || 800;
+      const isMobileView = window.innerWidth <= 768;
       for (const el of revealEls) {
         if (!el.classList.contains("is-revealed")) {
           const r = el.getBoundingClientRect();
-          if (r.top < vh * 0.98) el.classList.add("is-revealed");
+          if (r.top < vh * 0.96) el.classList.add("is-revealed");
+        }
+      }
+
+      // oxnod-style scroll-linked zoom-in expansion for Section 2 & Section 3 cards
+      for (const el of scrollZoomEls) {
+        const innerImg = el.querySelector("[data-scroll-zoom-img]") as HTMLElement | null;
+        if (prefersReducedMotion()) {
+          settleScrollZoom(el);
+          continue;
+        }
+        const rect = el.getBoundingClientRect();
+        const kind = el.dataset.scrollZoom || "way";
+        const phase = Number(el.dataset.scrollPhase || 0);
+        let rawP = 1;
+        if (rect.top >= vh * 0.34) {
+          rawP = Math.min(1, Math.max(0, (vh * 0.92 - rect.top) / (vh * 0.58) - phase));
+        }
+        const p = 1 - Math.pow(1 - rawP, 3);
+        const minScale = isMobileView ? 0.92 : kind === "chapel" ? 0.84 : 0.88;
+        const maxShift = isMobileView ? 20 : kind === "chapel" ? 36 : 32;
+        const scale = minScale + p * (1 - minScale);
+        const shiftY = (1 - p) * maxShift;
+        const radius = 26 - p * 12;
+        const opacity = 0.72 + p * 0.28;
+        el.style.transform = `translate3d(0, ${shiftY.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`;
+        el.style.borderRadius = `${radius.toFixed(1)}px`;
+        el.style.opacity = opacity.toFixed(3);
+        if (innerImg) {
+          const imgScale = 1 + (1 - p) * (isMobileView ? 0.06 : 0.14);
+          innerImg.style.transform = `scale(${imgScale.toFixed(4)})`;
         }
       }
 
@@ -185,6 +240,8 @@ export function YejeSiteClient({
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll, { passive: true });
     return () => {
+      pixelCleanups.forEach((fn) => fn());
+      document.body.classList.remove("yeje-motion-ready");
       observer?.disconnect();
       window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("beforeprint", onBeforePrint);
@@ -206,6 +263,14 @@ export function YejeSiteClient({
       const anchor = target.closest('a[href^="#"]') as HTMLAnchorElement | null;
       if (anchor) {
         root.querySelectorAll("[data-reveal]").forEach((el) => el.classList.add("is-revealed"));
+        root.querySelectorAll("[data-scroll-zoom]").forEach((el) => {
+          const h = el as HTMLElement;
+          h.style.transform = "translate3d(0, 0, 0) scale(1)";
+          h.style.opacity = "1";
+          h.style.borderRadius = "14px";
+          const img = h.querySelector("[data-scroll-zoom-img]") as HTMLElement | null;
+          if (img) img.style.transform = "scale(1)";
+        });
       }
 
       const zoomTarget = target.closest("[data-lightbox-src]") as HTMLElement | null;
@@ -250,8 +315,8 @@ export function YejeSiteClient({
       const adminBtn = target.closest("[data-open-admin]");
       if (adminBtn) {
         if (!profile) router.push("/login");
-        else if (profile.role === "admin") router.push("/admin");
-        else router.push("/bulletin");
+        else if (canManageSite(profile.role)) router.push("/admin");
+        else router.push(defaultLandingPath(profile.role));
       }
     };
 
@@ -304,11 +369,10 @@ export function YejeSiteClient({
       {profile && (
         <aside className="yeje-staff-dock" aria-label="사역자 빠른 이동">
           <span className="dock-badge">{formatUserLabel(profile)}</span>
-          <Link href="/prayer">대표기도</Link>
-          <Link href="/bulletin">주보 만들기</Link>
-          <Link href="/ppt">예배 PPT</Link>
+          <Link href="/prayer">대표기도/헌금위원</Link>
+          {canAccessWorshipStudio(profile.role) && <Link href="/bulletin">PPT/주보</Link>}
           <Link href="/downloads">유틸리티</Link>
-          {profile.role === "admin" && <Link href="/admin">Admin 설정</Link>}
+          {canManageSite(profile.role) && <Link href="/admin">사이트 관리</Link>}
           <button type="button" onClick={handleLogout}>
             로그아웃
           </button>

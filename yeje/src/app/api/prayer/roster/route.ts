@@ -1,17 +1,51 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUserProfile } from "@/lib/auth";
+import { getCurrentUserProfile, type UserProfile } from "@/lib/auth";
+import { canEditPrayerRoster } from "@/lib/roles";
+import { normalizeRosterType, type RosterType } from "@/lib/prayer-schedule";
 
-export async function GET() {
+async function saveAutoSnapshot(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  profile: UserProfile,
+  rosterType: RosterType,
+  action: string,
+  summary: string
+) {
+  try {
+    const { data: current } = await supabase
+      .from("prayer_roster")
+      .select("id, name, sort_order, is_active, note, roster_type")
+      .eq("roster_type", rosterType)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true });
+    if (!current || current.length === 0) return;
+    await supabase.from("prayer_roster_snapshots").insert({
+      roster_type: rosterType,
+      action,
+      summary: summary.slice(0, 140),
+      created_by: profile.id,
+      created_by_name: profile.display_name || profile.username,
+      roster_snapshot: current,
+    });
+  } catch {
+    // non-fatal snapshot error
+  }
+}
+
+export async function GET(request: Request) {
   const profile = await getCurrentUserProfile();
   if (!profile) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
 
+  const { searchParams } = new URL(request.url);
+  const rosterType = normalizeRosterType(searchParams.get("type"));
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("prayer_roster")
-    .select("id, name, sort_order, is_active, note, created_at, updated_at")
+    .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
+    .eq("roster_type", rosterType)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
@@ -19,7 +53,7 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  return NextResponse.json({ roster: data ?? [] });
+  return NextResponse.json({ roster_type: rosterType, roster: data ?? [] });
 }
 
 export async function POST(request: Request) {
@@ -27,9 +61,16 @@ export async function POST(request: Request) {
   if (!profile) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
+  if (!canEditPrayerRoster(profile.role)) {
+    return NextResponse.json(
+      { error: "조회 전용 권한입니다. 명단을 수정할 수 없습니다." },
+      { status: 403 }
+    );
+  }
 
   try {
     const body = await request.json();
+    const rosterType = normalizeRosterType(body?.roster_type);
     const name = typeof body?.name === "string" ? body.name.trim() : "";
     const note = typeof body?.note === "string" ? body.note.trim().slice(0, 200) : "";
     const rawPos = body?.position;
@@ -42,6 +83,7 @@ export async function POST(request: Request) {
     const { data: existingList } = await supabase
       .from("prayer_roster")
       .select("id, sort_order")
+      .eq("roster_type", rosterType)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 
@@ -57,9 +99,15 @@ export async function POST(request: Request) {
       targetPos = Math.min(parsed, maxPos);
     }
 
-    const nowIso = new Date().toISOString();
+    await saveAutoSnapshot(
+      supabase,
+      profile,
+      rosterType,
+      "add",
+      `명단 추가 전 백업 (${targetPos}번: ${name})`
+    );
 
-    // Normalize existing rows and shift items at >= targetPos down by +1
+    const nowIso = new Date().toISOString();
     if (targetPos <= list.length) {
       await Promise.all(
         list.map((row, idx) => {
@@ -75,8 +123,14 @@ export async function POST(request: Request) {
 
     const { data, error } = await supabase
       .from("prayer_roster")
-      .insert({ name, note, sort_order: targetPos, is_active: true })
-      .select("id, name, sort_order, is_active, note, created_at, updated_at")
+      .insert({
+        roster_type: rosterType,
+        name,
+        note,
+        sort_order: targetPos,
+        is_active: true,
+      })
+      .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
       .single();
 
     if (error) {
@@ -85,11 +139,15 @@ export async function POST(request: Request) {
 
     const { data: updatedRoster } = await supabase
       .from("prayer_roster")
-      .select("id, name, sort_order, is_active, note, created_at, updated_at")
+      .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
+      .eq("roster_type", rosterType)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 
-    return NextResponse.json({ member: data, roster: updatedRoster ?? [] }, { status: 201 });
+    return NextResponse.json(
+      { roster_type: rosterType, member: data, roster: updatedRoster ?? [] },
+      { status: 201 }
+    );
   } catch {
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   }
@@ -100,10 +158,84 @@ export async function PATCH(request: Request) {
   if (!profile) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
+  if (!canEditPrayerRoster(profile.role)) {
+    return NextResponse.json(
+      { error: "조회 전용 권한입니다. 순번을 변경할 수 없습니다." },
+      { status: 403 }
+    );
+  }
 
   try {
     const body = await request.json();
+    const rosterType = normalizeRosterType(body?.roster_type);
     const supabase = await createClient();
+
+    // Manual move: move a specific member to a target 1-based position (shifting others)
+    if (body?.move && typeof body.move === "object") {
+      const targetId = String(body.move.id || "");
+      const toPos = Number(body.move.toPosition);
+      if (!targetId || !Number.isInteger(toPos) || toPos < 1) {
+        return NextResponse.json({ error: "이동할 대상과 올바른 순번을 입력해주세요." }, { status: 400 });
+      }
+
+      const { data: currentList, error: listErr } = await supabase
+        .from("prayer_roster")
+        .select("id, name, sort_order")
+        .eq("roster_type", rosterType)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+
+      if (listErr || !currentList || currentList.length === 0) {
+        return NextResponse.json({ error: "명단을 불러오지 못했습니다." }, { status: 500 });
+      }
+
+      const fromIdx = currentList.findIndex((r) => r.id === targetId);
+      if (fromIdx < 0) {
+        return NextResponse.json({ error: "이동할 대상을 찾을 수 없습니다." }, { status: 404 });
+      }
+
+      const clampedToIdx = Math.min(Math.max(toPos - 1, 0), currentList.length - 1);
+      const movedMember = currentList[fromIdx];
+
+      await saveAutoSnapshot(
+        supabase,
+        profile,
+        rosterType,
+        "move",
+        `수동 순서 변경 전 백업 (${movedMember.name}: ${fromIdx + 1}번 → ${clampedToIdx + 1}번)`
+      );
+
+      const reordered = [...currentList];
+      const [item] = reordered.splice(fromIdx, 1);
+      reordered.splice(clampedToIdx, 0, item);
+
+      const nowIso = new Date().toISOString();
+      await Promise.all(
+        reordered.map((row, idx) => {
+          const desired = idx + 1;
+          if (row.sort_order === desired) return Promise.resolve();
+          return supabase
+            .from("prayer_roster")
+            .update({ sort_order: desired, updated_at: nowIso })
+            .eq("id", row.id);
+        })
+      );
+
+      const { data: updatedRoster } = await supabase
+        .from("prayer_roster")
+        .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
+        .eq("roster_type", rosterType)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true });
+
+      return NextResponse.json({
+        ok: true,
+        roster_type: rosterType,
+        roster: updatedRoster ?? [],
+        fromPosition: fromIdx + 1,
+        toPosition: clampedToIdx + 1,
+      });
+    }
 
     // 1:1 Swap two members' sort_order atomically
     if (Array.isArray(body?.swap) && body.swap.length === 2) {
@@ -113,7 +245,8 @@ export async function PATCH(request: Request) {
       }
       const { data: pair, error: pairErr } = await supabase
         .from("prayer_roster")
-        .select("id, sort_order")
+        .select("id, name, sort_order, roster_type")
+        .eq("roster_type", rosterType)
         .in("id", [idA, idB]);
 
       if (pairErr || !pair || pair.length !== 2) {
@@ -122,8 +255,16 @@ export async function PATCH(request: Request) {
 
       const rowA = pair.find((r) => r.id === idA)!;
       const rowB = pair.find((r) => r.id === idB)!;
-      const nowIso = new Date().toISOString();
 
+      await saveAutoSnapshot(
+        supabase,
+        profile,
+        rosterType,
+        "swap",
+        `순번 교체 전 백업 (${rowA.name} ↔ ${rowB.name})`
+      );
+
+      const nowIso = new Date().toISOString();
       await Promise.all([
         supabase
           .from("prayer_roster")
@@ -137,29 +278,34 @@ export async function PATCH(request: Request) {
 
       const { data: updatedRoster } = await supabase
         .from("prayer_roster")
-        .select("id, name, sort_order, is_active, note, created_at, updated_at")
+        .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
+        .eq("roster_type", rosterType)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
 
-      return NextResponse.json({ ok: true, roster: updatedRoster ?? [] });
+      return NextResponse.json({ ok: true, roster_type: rosterType, roster: updatedRoster ?? [] });
     }
 
     // Batch reorder
     if (Array.isArray(body?.order)) {
-      for (let i = 0; i < body.order.length; i++) {
-        const id = body.order[i];
-        if (typeof id === "string") {
-          await supabase
+      await saveAutoSnapshot(supabase, profile, rosterType, "move", "전체 순서 변경 전 백업");
+      const nowIso = new Date().toISOString();
+      await Promise.all(
+        body.order.map((id: unknown, idx: number) => {
+          if (typeof id !== "string") return Promise.resolve();
+          return supabase
             .from("prayer_roster")
-            .update({ sort_order: i + 1, updated_at: new Date().toISOString() })
-            .eq("id", id);
-        }
-      }
+            .update({ sort_order: idx + 1, updated_at: nowIso })
+            .eq("id", id)
+            .eq("roster_type", rosterType);
+        })
+      );
       const { data } = await supabase
         .from("prayer_roster")
-        .select("id, name, sort_order, is_active, note, created_at, updated_at")
+        .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
+        .eq("roster_type", rosterType)
         .order("sort_order", { ascending: true });
-      return NextResponse.json({ roster: data ?? [] });
+      return NextResponse.json({ roster_type: rosterType, roster: data ?? [] });
     }
 
     // Single update
@@ -183,7 +329,7 @@ export async function PATCH(request: Request) {
       .from("prayer_roster")
       .update(updates)
       .eq("id", id)
-      .select("id, name, sort_order, is_active, note, created_at, updated_at")
+      .select("id, name, sort_order, is_active, note, roster_type, created_at, updated_at")
       .single();
 
     if (error) {
@@ -200,6 +346,12 @@ export async function DELETE(request: Request) {
   if (!profile) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
+  if (!canEditPrayerRoster(profile.role)) {
+    return NextResponse.json(
+      { error: "조회 전용 권한입니다. 명단을 삭제할 수 없습니다." },
+      { status: 403 }
+    );
+  }
 
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
@@ -208,15 +360,33 @@ export async function DELETE(request: Request) {
   }
 
   const supabase = await createClient();
+  const { data: targetRow } = await supabase
+    .from("prayer_roster")
+    .select("name, roster_type")
+    .eq("id", id)
+    .maybeSingle();
+
+  const rosterType = normalizeRosterType(
+    targetRow?.roster_type ?? searchParams.get("type")
+  );
+
+  await saveAutoSnapshot(
+    supabase,
+    profile,
+    rosterType,
+    "delete",
+    `명단 삭제 전 백업 (${targetRow?.name || id.slice(0, 8)})`
+  );
+
   const { error } = await supabase.from("prayer_roster").delete().eq("id", id);
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 400 });
   }
 
-  // Re-compact sort_order 1..N after deletion so positions stay contiguous
   const { data: remaining } = await supabase
     .from("prayer_roster")
     .select("id, sort_order")
+    .eq("roster_type", rosterType)
     .order("sort_order", { ascending: true })
     .order("created_at", { ascending: true });
 
@@ -234,5 +404,5 @@ export async function DELETE(request: Request) {
     );
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, roster_type: rosterType });
 }

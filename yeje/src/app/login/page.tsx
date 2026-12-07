@@ -2,11 +2,11 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { canAccessWorshipStudio, defaultLandingPath } from "@/lib/roles";
 import "@/styles/studio-theme.css";
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next");
   const isTimedOut = searchParams.get("reason") === "timeout";
@@ -37,12 +37,15 @@ function LoginForm() {
         nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//")
           ? nextPath
           : null;
-      if (safeNext && !(role !== "admin" && safeNext.startsWith("/admin"))) {
-        router.push(safeNext);
-      } else {
-        router.push(role === "admin" ? "/admin" : "/bulletin");
-      }
-      router.refresh();
+      const blockedForRole =
+        !canAccessWorshipStudio(role) &&
+        safeNext &&
+        (safeNext.startsWith("/admin") ||
+          safeNext.startsWith("/bulletin") ||
+          safeNext.startsWith("/ppt"));
+      const target =
+        safeNext && !blockedForRole ? safeNext : defaultLandingPath(role);
+      window.location.assign(target);
     } catch {
       setError("네트워크 오류가 발생했습니다. 다시 시도해주세요.");
       setLoading(false);
@@ -57,6 +60,12 @@ function LoginForm() {
         display: "grid",
         placeItems: "center",
         padding: 20,
+        backgroundImage:
+          "linear-gradient(180deg, rgba(18, 22, 20, 0.22) 0%, rgba(18, 20, 18, 0.42) 100%), url('/assets/login-bg.jpg?v=4')",
+        backgroundPosition: "center center",
+        backgroundSize: "cover",
+        backgroundRepeat: "no-repeat",
+        backgroundAttachment: "fixed",
       }}
     >
       <div
@@ -142,7 +151,7 @@ function LoginForm() {
             className="studio-btn studio-btn-primary"
             style={{ width: "100%", minHeight: 44, fontSize: 14.5, marginTop: 4 }}
           >
-            {loading ? "로그인 중..." : "로그인"}
+            {loading ? "로그인 및 화면 불러오는 중..." : "로그인"}
           </button>
         </form>
 

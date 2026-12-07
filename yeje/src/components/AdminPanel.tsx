@@ -4,6 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import "@/styles/studio-theme.css";
 import core from "@/lib/yeje-core.js";
 import type { ChurchSiteData } from "@/lib/site-data";
+import type { UserProfile } from "@/lib/auth";
+import {
+  ALL_ROLES,
+  ROLE_DESCRIPTIONS,
+  ROLE_LABELS,
+  canManageAccounts,
+  canManageBackup,
+  type UserRole,
+} from "@/lib/roles";
 import { UtilityDownloadContent } from "@/components/DownloadsClient";
 
 type AdminTab =
@@ -21,17 +30,21 @@ interface AccountRow {
   id: string;
   username: string;
   display_name: string;
-  role: "admin" | "staff";
+  role: UserRole;
   created_at: string;
 }
 
 export function AdminPanel({
+  profile,
   initialSiteData,
   initialBulletinDefaults,
 }: {
+  profile: UserProfile;
   initialSiteData: ChurchSiteData;
   initialBulletinDefaults: Record<string, unknown>;
 }) {
+  const isAdmin = canManageAccounts(profile.role);
+  const allowBackup = canManageBackup(profile.role);
   const [tab, setTab] = useState<AdminTab>("theme");
   const [site, setSite] = useState<ChurchSiteData>(initialSiteData);
   const [siteDirty, setSiteDirty] = useState(false);
@@ -61,7 +74,7 @@ export function AdminPanel({
   const [newUsername, setNewUsername] = useState("");
   const [newDisplayName, setNewDisplayName] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [newRole, setNewRole] = useState<"staff" | "admin">("staff");
+  const [newRole, setNewRole] = useState<UserRole>("ops");
   const [resetPwMap, setResetPwMap] = useState<Record<string, string>>({});
 
   function updateSite(updater: (prev: ChurchSiteData) => ChurchSiteData) {
@@ -253,11 +266,14 @@ export function AdminPanel({
       if (!res.ok) {
         setErr(j.error || "계정 생성에 실패했습니다.");
       } else {
-        setMsg(`계정 '${j.account.username}' (${j.account.role === "admin" ? "관리자" : "사역자"}) 생성 완료`);
+        const createdRole = j.account.role as UserRole;
+        setMsg(
+          `계정 '${j.account.username}' (${ROLE_LABELS[createdRole] ?? createdRole}) 생성 완료`
+        );
         setNewUsername("");
         setNewDisplayName("");
         setNewPassword("");
-        setNewRole("staff");
+        setNewRole("ops");
         await loadAccounts();
       }
     } finally {
@@ -267,7 +283,7 @@ export function AdminPanel({
 
   async function handleUpdateAccount(
     acct: AccountRow,
-    changes: { role?: "admin" | "staff"; display_name?: string; new_password?: string }
+    changes: { role?: UserRole; display_name?: string; new_password?: string }
   ) {
     setBusy(true);
     setMsg("");
@@ -395,9 +411,9 @@ export function AdminPanel({
               ["photos", "사진 관리"],
               ["bulletin", "주보 기본 템플릿"],
               ["ppt", "성경 DB · PPT 템플릿"],
-              ["accounts", "계정 · 권한"],
+              ...(isAdmin ? ([["accounts", "계정 · 권한"]] as Array<[AdminTab, string]>) : []),
               ["utility", "유틸리티 다운로드"],
-              ["backup", "백업 · 복원"],
+              ...(allowBackup ? ([["backup", "백업 · 복원"]] as Array<[AdminTab, string]>) : []),
             ] as Array<[AdminTab, string]>
           ).map(([id, label]) => (
             <button
@@ -431,15 +447,15 @@ export function AdminPanel({
                   reference: string;
                   summary: string;
                 }) => {
-                  const themeId = t.id as "c" | "w" | "r";
+                  const themeId = t.id as ChurchSiteData["activeTheme"];
                   const selected = site.activeTheme === themeId;
                   return (
                     <div
                       key={t.id}
                       className="studio-subcard"
                       style={{
-                        borderColor: selected ? "rgba(235, 221, 199, 0.72)" : undefined,
-                        background: selected ? "rgba(235, 221, 199, 0.1)" : undefined,
+                        borderColor: selected ? "rgba(127, 93, 56, 0.72)" : undefined,
+                        background: selected ? "rgba(244, 234, 216, 0.75)" : undefined,
                         display: "grid",
                         gap: 8,
                       }}
@@ -1037,12 +1053,12 @@ export function AdminPanel({
           </section>
         )}
 
-        {tab === "accounts" && (
+        {tab === "accounts" && isAdmin && (
           <section className="studio-card" style={{ display: "grid", gap: 18 }}>
             <div>
               <h2 style={{ margin: 0, fontSize: 16 }}>계정 생성 및 권한 관리</h2>
               <p className="studio-subtitle" style={{ marginTop: 4 }}>
-                사역자(`staff`: 주보·대표기도·예배 PPT) 또는 관리자(`admin`: 전체 권한) 계정을 추가·수정할 수 있습니다.
+                관리자(전체) · 운영팀(계정/백업 제외 전체) · 예배관리(대표기도/헌금위원 편집) · 방문자(대표기도/헌금위원 조회 전용) 4단계 권한을 설정할 수 있습니다.
               </p>
             </div>
 
@@ -1095,10 +1111,13 @@ export function AdminPanel({
                     id="new-acct-role"
                     className="studio-select"
                     value={newRole}
-                    onChange={(e) => setNewRole(e.target.value as "staff" | "admin")}
+                    onChange={(e) => setNewRole(e.target.value as UserRole)}
                   >
-                    <option value="staff">사역자 (주보 · 대표기도 · PPT)</option>
-                    <option value="admin">관리자 (전체 + 사이트 관리 · 계정 관리)</option>
+                    {ALL_ROLES.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABELS[r]} — {ROLE_DESCRIPTIONS[r]}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1139,10 +1158,12 @@ export function AdminPanel({
                           className={`studio-badge ${
                             acct.role === "admin"
                               ? "studio-badge-green"
-                              : "studio-badge-cream"
+                              : acct.role === "ops"
+                              ? "studio-badge-cream"
+                              : "studio-badge-muted"
                           }`}
                         >
-                          {acct.role === "admin" ? "관리자" : "사역자"}
+                          {ROLE_LABELS[acct.role] ?? acct.role}
                         </span>
                         {isSelf && (
                           <span className="studio-badge studio-badge-muted">현재 로그인</span>
@@ -1154,17 +1175,20 @@ export function AdminPanel({
                       <select
                         aria-label={`${acct.username} 권한`}
                         className="studio-select"
-                        style={{ width: 130, height: 34, fontSize: 12.5 }}
+                        style={{ width: 150, height: 34, fontSize: 12.5 }}
                         value={acct.role}
                         disabled={busy}
                         onChange={(e) =>
                           handleUpdateAccount(acct, {
-                            role: e.target.value as "admin" | "staff",
+                            role: e.target.value as UserRole,
                           })
                         }
                       >
-                        <option value="staff">사역자 (staff)</option>
-                        <option value="admin">관리자 (admin)</option>
+                        {ALL_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_LABELS[r]} ({r})
+                          </option>
+                        ))}
                       </select>
 
                       <input
@@ -1211,7 +1235,7 @@ export function AdminPanel({
 
         {tab === "utility" && <UtilityDownloadContent embedded />}
 
-        {tab === "backup" && (
+        {tab === "backup" && allowBackup && (
           <section className="studio-card" style={{ display: "grid", gap: 14 }}>
             <h2 style={{ margin: 0, fontSize: 16 }}>사이트 설정 백업 · 복원</h2>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

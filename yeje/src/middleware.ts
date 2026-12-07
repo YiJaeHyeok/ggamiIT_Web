@@ -9,6 +9,32 @@ import {
 const PROTECTED_PREFIXES = ["/bulletin", "/prayer", "/ppt", "/admin", "/downloads"];
 
 export async function middleware(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+
+  // Fast-path: never call Supabase Auth inside login/logout endpoints
+  if (pathname === "/api/auth/login" || pathname === "/api/auth/logout") {
+    return NextResponse.next();
+  }
+
+  const isProtected = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+
+  // Fast-path: unauthenticated visitors on public routes skip Supabase Auth round-trip
+  if (!hasAuthCookie) {
+    if (isProtected) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.searchParams.set("next", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    return NextResponse.next();
+  }
+
   let supabaseResponse = NextResponse.next({ request });
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -38,15 +64,8 @@ export async function middleware(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const pathname = request.nextUrl.pathname;
-  const isAuthEndpoint =
-    pathname === "/api/auth/login" || pathname === "/api/auth/logout";
-  const isProtected = PROTECTED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-  );
-
   // Enforce 30-minute idle session timeout for all authenticated accounts
-  if (user && !isAuthEndpoint) {
+  if (user) {
     const rawLast = request.cookies.get(LAST_ACTIVITY_COOKIE)?.value;
     const lastMs = rawLast ? Number(rawLast) : NaN;
     const now = Date.now();
@@ -112,21 +131,8 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if ((pathname === "/admin" || pathname.startsWith("/admin/")) && user) {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("role")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.role !== "admin") {
-      const fallbackUrl = request.nextUrl.clone();
-      fallbackUrl.pathname = "/bulletin";
-      fallbackUrl.searchParams.set("notice", "admin-only");
-      return NextResponse.redirect(fallbackUrl);
-    }
-  }
-
+  // Role-based access control is enforced authoritatively in each Server Component
+  // & API route via cached getCurrentUserProfile(), avoiding a duplicate profiles RTT here.
   return supabaseResponse;
 }
 

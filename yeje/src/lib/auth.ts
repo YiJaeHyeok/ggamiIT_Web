@@ -1,6 +1,8 @@
+import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
+import type { UserRole } from "@/lib/roles";
 
-export type UserRole = "admin" | "staff";
+export type { UserRole };
 
 export interface UserProfile {
   id: string;
@@ -27,7 +29,7 @@ export function toSupabasePassword(rawPassword: string): string {
   return `${prefix}${rawPassword}`;
 }
 
-export async function getCurrentUserProfile(): Promise<UserProfile | null> {
+export const getCurrentUserProfile = cache(async (): Promise<UserProfile | null> => {
   try {
     const supabase = await createClient();
     const {
@@ -46,4 +48,4 @@ export async function getCurrentUserProfile(): Promise<UserProfile | null> {
   } catch {
     return null;
   }
-}
+});

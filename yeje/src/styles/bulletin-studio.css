@@ -1,0 +1,671 @@
+@font-face {
+  font-family: 'Nanum Gothic';
+  src: url('/fonts/NanumGothic-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Nanum Gothic';
+  src: url('/fonts/NanumGothic-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+.yeje-studio-theme {
+  color-scheme: light;
+  --ink: #1f1c18;
+  --muted: #5f584e;
+  --line: rgba(31, 28, 24, 0.14);
+  --accent: #7f5d38;
+  --field: rgba(255, 255, 255, 0.94);
+  --surface: rgba(255, 253, 248, 0.9);
+  --workspace-height: max(540px, calc(100svh - 154px));
+
+  min-height: calc(100svh - 54px);
+  font: 14px 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+  color: var(--ink);
+  background:
+    linear-gradient(180deg, rgba(250, 247, 240, 0.52) 0%, rgba(246, 242, 234, 0.68) 52%, rgba(242, 237, 228, 0.82) 100%),
+    url('/assets/login-bg.jpg?v=4') center center / cover no-repeat fixed,
+    #f5f1e9;
+}
+
+.yeje-studio-theme * {
+  box-sizing: border-box;
+}
+
+.yeje-studio-theme ::selection {
+  background: #e9d0a4;
+  color: #241c16;
+}
+
+.yeje-studio-theme .studio-topbar,
+.yeje-studio-theme .studio-workspace {
+  width: min(1280px, calc(100% - clamp(32px, 8vw, 140px)));
+  margin-inline: auto;
+}
+
+.yeje-studio-theme .studio-topbar {
+  min-height: 82px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 10px 2px;
+}
+
+.yeje-studio-theme .studio-brand {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font: 400 32px/0.9 Georgia, serif;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-brand span {
+  color: var(--muted);
+  border-left: 1px solid var(--line);
+  padding: 4px 0 4px 17px;
+  font: 12px/1.2 'Nanum Gothic', 'Noto Sans KR', sans-serif;
+  letter-spacing: 0;
+}
+
+.yeje-studio-theme .studio-connection {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.yeje-studio-theme .studio-connection::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #b5c7a6;
+}
+
+.yeje-studio-theme .studio-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yeje-studio-theme .studio-btn,
+.yeje-studio-theme .studio-btn-primary {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  min-height: 39px;
+  border: 1px solid rgba(31, 28, 24, 0.18);
+  border-radius: 9px;
+  padding: 8px 13px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.85);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.yeje-studio-theme .studio-btn:hover:not(:disabled) {
+  background: #ffffff;
+  border-color: rgba(31, 28, 24, 0.36);
+}
+
+.yeje-studio-theme .studio-btn-primary {
+  color: #faf6ef;
+  background: #2b241c;
+  border-color: #2b241c;
+  padding-inline: 16px;
+  font-weight: 700;
+}
+
+.yeje-studio-theme .studio-btn-primary:hover:not(:disabled) {
+  background: #3f352a;
+}
+
+.yeje-studio-theme .studio-btn-sm {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.yeje-studio-theme .studio-btn-danger {
+  border-color: rgba(185, 56, 56, 0.35);
+  background: rgba(220, 68, 68, 0.08);
+  color: #a62626;
+}
+
+.yeje-studio-theme .studio-btn-danger:hover:not(:disabled) {
+  background: rgba(220, 68, 68, 0.16);
+  border-color: rgba(185, 56, 56, 0.55);
+}
+
+.yeje-studio-theme button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.yeje-studio-theme .studio-text-btn {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.yeje-studio-theme .studio-workspace {
+  display: grid;
+  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  padding-bottom: 28px;
+}
+
+.yeje-studio-theme .studio-editor,
+.yeje-studio-theme .studio-preview {
+  height: var(--workspace-height);
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 14px 35px #100d0b38, inset 0 1px #ffffff10;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  scrollbar-width: thin;
+  scrollbar-color: #a79a875e transparent;
+}
+
+.yeje-studio-theme .studio-editor {
+  padding: 25px 25px 28px;
+  overflow: auto;
+}
+
+.yeje-studio-theme .studio-editor h1 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-editor-sub {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--muted);
+  margin: 6px 0 18px;
+}
+
+.yeje-studio-theme .studio-date-panel {
+  padding: 14px;
+  border-radius: 12px;
+  background: #f4e9db0e;
+  border: 1px solid var(--line);
+}
+
+.yeje-studio-theme .studio-date-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.yeje-studio-theme .studio-date-row input {
+  min-width: 0;
+  flex: 1;
+}
+
+.yeje-studio-theme .studio-date-note {
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+  margin: 8px 0 0;
+}
+
+.yeje-studio-theme .studio-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px;
+  gap: 2px;
+  margin: 18px 0 16px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: #0908084a;
+}
+
+.yeje-studio-theme .studio-tab {
+  min-height: 34px;
+  padding: 5px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.yeje-studio-theme .studio-tab:hover {
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-tab.active {
+  background: #f5e9d929;
+  border-color: #f5e9d92c;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.yeje-studio-theme .studio-field {
+  margin-bottom: 13px;
+}
+
+.yeje-studio-theme .studio-field label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 0 0 6px;
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-field label small {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.yeje-studio-theme input,
+.yeje-studio-theme textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-family: inherit;
+  line-height: 1.5;
+  caret-color: var(--accent);
+}
+
+.yeje-studio-theme input {
+  min-height: 40px;
+}
+
+.yeje-studio-theme textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+
+.yeje-studio-theme input:hover,
+.yeje-studio-theme textarea:hover {
+  border-color: #f4e9d666;
+}
+
+.yeje-studio-theme input:focus,
+.yeje-studio-theme textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.yeje-studio-theme ::placeholder {
+  color: #ac9f91;
+  opacity: 1;
+  font-size: 12px;
+}
+
+.yeje-studio-theme .studio-field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+
+.yeje-studio-theme .studio-paste-box {
+  padding: 12px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #f4e9db0e;
+  margin-bottom: 14px;
+}
+
+.yeje-studio-theme .studio-paste-box summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  min-height: 26px;
+}
+
+.yeje-studio-theme .studio-paste-box textarea {
+  margin-top: 8px;
+}
+
+.yeje-studio-theme .studio-paste-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.yeje-studio-theme .studio-paste-result {
+  margin: 7px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--accent);
+}
+
+.yeje-studio-theme .studio-order-list {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+
+.yeje-studio-theme .studio-order-item {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 6px 8px 6px 4px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #17151484;
+}
+
+.yeje-studio-theme .studio-order-item.dragging {
+  opacity: 0.4;
+  border-color: var(--accent);
+}
+
+.yeje-studio-theme .studio-drag-handle {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: grab;
+  font-size: 15px;
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+}
+
+.yeje-studio-theme .studio-restore-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--line);
+  background: #f4e9db0a;
+}
+
+.yeje-studio-theme .studio-archive-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #17151484;
+}
+
+.yeje-studio-theme .studio-archive-item.selected {
+  border-color: var(--accent);
+  background: #f4e9d618;
+}
+
+.yeje-studio-theme .studio-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.yeje-studio-theme .studio-badge-draft {
+  background: #f1dab324;
+  color: var(--accent);
+  border: 1px solid #f1dab344;
+}
+
+.yeje-studio-theme .studio-badge-finalized {
+  background: #b5c7a629;
+  color: #cfe0c1;
+  border: 1px solid #b5c7a655;
+}
+
+/* Right Preview Panel */
+.yeje-studio-theme .studio-preview {
+  display: flex;
+  flex-direction: column;
+  padding: 22px 24px 16px;
+}
+
+.yeje-studio-theme .studio-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.yeje-studio-theme .studio-preview-bar h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-preview-bar p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.yeje-studio-theme .studio-preview-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.yeje-studio-theme .studio-style-picker {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #0908084a;
+}
+
+.yeje-studio-theme .studio-style-btn {
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.yeje-studio-theme .studio-style-btn:hover {
+  color: var(--ink);
+}
+
+.yeje-studio-theme .studio-style-btn.active {
+  background: #ebddc7;
+  color: #302418;
+  font-weight: 700;
+}
+
+.yeje-studio-theme .studio-render-state {
+  min-height: 18px;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 12px 0 6px;
+}
+
+.yeje-studio-theme .studio-error {
+  margin: 4px 0 8px;
+  padding: 10px 13px;
+  background: #5b2727;
+  border: 1px solid #d49083;
+  color: #ffe3d7;
+  font-size: 12px;
+  border-radius: 8px;
+}
+
+.yeje-studio-theme .studio-paper-scroll {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  padding: 8px 10px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: #a79a875e transparent;
+}
+
+.yeje-studio-theme .studio-paper-shell {
+  position: relative;
+  width: min(100%, 540px);
+  margin-inline: auto;
+  background: #ffffff;
+  color: #262322;
+  box-shadow: 0 10px 30px #0007;
+  aspect-ratio: 210 / 297;
+  transition: width 0.2s ease;
+}
+
+.yeje-studio-theme .studio-paper-shell.zoomed {
+  width: 794px;
+  max-width: none;
+}
+
+.yeje-studio-theme .studio-paper-shell svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 210 / 297;
+}
+
+.yeje-studio-theme .studio-paper-shell svg text {
+  font-family: 'Nanum Gothic', sans-serif;
+  letter-spacing: 0;
+}
+
+.yeje-studio-theme .studio-paper-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  font-size: 12.5px;
+  color: #4b4642;
+}
+
+.yeje-studio-theme .studio-cut-guide {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed #82735f;
+  pointer-events: none;
+}
+
+.yeje-studio-theme .studio-cut-guide span {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: #514532;
+  background: #ffffff;
+  padding: 1px 7px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.yeje-studio-theme .studio-print-note {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin: 8px 0 0;
+  line-height: 1.6;
+}
+
+@media (max-width: 960px) {
+  .yeje-studio-theme .studio-topbar,
+  .yeje-studio-theme .studio-workspace {
+    width: calc(100% - 28px);
+  }
+  .yeje-studio-theme .studio-workspace {
+    grid-template-columns: 1fr;
+  }
+  .yeje-studio-theme .studio-editor,
+  .yeje-studio-theme .studio-preview {
+    height: auto;
+    border-radius: 17px;
+  }
+  .yeje-studio-theme .studio-connection {
+    display: none;
+  }
+}
+
+/* Mobile bottom action bar for Bulletin Studio */
+.yeje-studio-theme .studio-mobile-actionbar {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .yeje-studio-theme .studio-header-actions {
+    display: none;
+  }
+  .yeje-studio-theme .studio-workspace {
+    padding-bottom: 92px;
+  }
+  .yeje-studio-theme .studio-mobile-actionbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(24, 21, 19, 0.94);
+    border-top: 1px solid var(--line);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.4);
+  }
+  .yeje-studio-theme .studio-mobile-actionbar button {
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 12px;
+  }
+}

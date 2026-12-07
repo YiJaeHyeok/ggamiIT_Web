@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserProfile } from "@/lib/auth";
+import { isValidRole } from "@/lib/roles";
 
 export async function GET() {
   const profile = await getCurrentUserProfile();
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     const username = typeof body?.username === "string" ? body.username.trim().toLowerCase() : "";
     const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
     const password = typeof body?.password === "string" ? body.password : "";
-    const role = body?.role === "admin" ? "admin" : "staff";
+    const role = isValidRole(body?.role) ? body.role : "viewer";
 
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("admin_create_account", {
@@ -76,7 +77,7 @@ export async function PATCH(request: Request) {
     const { data, error } = await supabase.rpc("admin_update_account", {
       p_user_id: userId,
       p_display_name: typeof body?.display_name === "string" ? body.display_name : null,
-      p_role: body?.role === "admin" || body?.role === "staff" ? body.role : null,
+      p_role: isValidRole(body?.role) ? body.role : null,
       p_new_password: typeof body?.new_password === "string" && body.new_password ? body.new_password : null,
     });
 

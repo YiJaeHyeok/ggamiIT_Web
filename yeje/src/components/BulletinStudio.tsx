@@ -11,6 +11,12 @@ import { ScripturePicker } from "@/components/ScripturePicker";
 export type OrderItem = string | { label: string; text: string };
 export type BulletinStyle = "default" | "classic" | "minimal" | "split";
 
+export interface RotationTableRow {
+  date: string;
+  prayer: string;
+  offering: string;
+}
+
 export interface BulletinPayload {
   reference_date?: string;
   service_date: string;
@@ -26,8 +32,10 @@ export interface BulletinPayload {
   offering_member: string;
   announcements: string;
   benediction: string;
-  prayer_upcoming_text: string;
-  offering_schedule_text: string;
+  prayer_upcoming_text?: string;
+  offering_schedule_text?: string;
+  rotation_table?: RotationTableRow[];
+  rotation_month_label?: string;
   offering_info: string;
   order: OrderItem[];
   layout: {
@@ -66,9 +74,9 @@ const ORDER_LABELS: Record<string, string> = {
 const ALL_DEFAULT_KEYS = Object.keys(ORDER_LABELS);
 
 const STYLES: Array<{ id: BulletinStyle; label: string }> = [
+  { id: "minimal", label: "미니멀" },
   { id: "default", label: "기본" },
   { id: "classic", label: "클래식" },
-  { id: "minimal", label: "미니멀" },
   { id: "split", label: "분할형" },
 ];
 
@@ -108,7 +116,21 @@ function handleMultilineKeyDown(
   }
 }
 
-function makeDefaultPayload(overrides?: Partial<BulletinPayload>): BulletinPayload {
+function makeDefaultPayload(
+  overrides?: Partial<BulletinPayload>,
+  lockedStyle: BulletinStyle = "minimal"
+): BulletinPayload {
+  const cleanOverrides = overrides ? { ...overrides } : undefined;
+  if (cleanOverrides && "default_style" in cleanOverrides) {
+    delete (cleanOverrides as Record<string, unknown>).default_style;
+  }
+  const baseLayout = {
+    margin_x: 11,
+    block_height: null as number | null,
+    font_size: 10,
+    ...(cleanOverrides?.layout ?? {}),
+    style: lockedStyle,
+  };
   return {
     service_date: upcomingSundayKL(),
     service_title: "주 일 예 배",
@@ -123,31 +145,26 @@ function makeDefaultPayload(overrides?: Partial<BulletinPayload>): BulletinPaylo
     offering_member: "",
     announcements: "",
     benediction: "신명규 목사",
-    prayer_upcoming_text: "",
-    offering_schedule_text: "",
     offering_info:
       "• CIMB : JONG SUNG YI / 800 7075 247  |  • 카카오뱅크 : 3333-08-2367968 (예금주 : 이수만)",
     order: [...ALL_DEFAULT_KEYS],
-    layout: {
-      margin_x: 15,
-      block_height: null,
-      font_size: 10,
-      style: "default",
-    },
-    ...overrides,
+    ...cleanOverrides,
+    layout: baseLayout,
   };
 }
 
 export function BulletinStudio({
   profile,
   initialDefaults,
+  defaultStyle = "minimal",
 }: {
   profile: UserProfile;
   initialDefaults?: Partial<BulletinPayload>;
+  defaultStyle?: BulletinStyle;
 }) {
   const router = useRouter();
   const [data, setData] = useState<BulletinPayload>(() =>
-    makeDefaultPayload(initialDefaults)
+    makeDefaultPayload(initialDefaults, defaultStyle)
   );
   const [tab, setTab] = useState<"weekly" | "order" | "settings" | "archive">("weekly");
   const [pasteText, setPasteText] = useState("");
@@ -188,7 +205,9 @@ export function BulletinStudio({
   const fetchRotationForDate = useCallback(async (dateStr: string) => {
     const queryDate = dateStr || upcomingSunday();
     try {
-      const res = await fetch(`/api/prayer/next?date=${encodeURIComponent(queryDate)}`);
+      const res = await fetch(
+        `/api/prayer/next?date=${encodeURIComponent(queryDate)}`
+      );
       if (!res.ok) return null;
       const json = await res.json();
       const prayerUpcomingList: Array<{ label: string; name: string }> = Array.isArray(
@@ -201,16 +220,27 @@ export function BulletinStudio({
       )
         ? json.offering_schedule
         : [];
+      const tableList: RotationTableRow[] = Array.isArray(json.rotation_table)
+        ? json.rotation_table.map(
+            (row: { label?: string; date?: string; prayer?: string; offering?: string }) => ({
+              date: String(row.label || row.date || ""),
+              prayer: String(row.prayer || ""),
+              offering: String(row.offering || ""),
+            })
+          )
+        : [];
       return {
         service_date: String(json.service_date || queryDate),
         prayer_name: String(json.prayer_name || ""),
         offering_name: String(json.offering_name || ""),
         prayer_upcoming_text: prayerUpcomingList
           .map((item) => `${item.label} ${item.name}`)
-          .join(" · "),
+          .join("  ·  "),
         offering_schedule_text: offeringSchedList
           .map((item) => `${item.label} ${item.name}`)
-          .join(" · "),
+          .join("  ·  "),
+        rotation_table: tableList,
+        rotation_month_label: String(json.rotation_month_label || ""),
       };
     } catch {
       return null;
@@ -226,21 +256,21 @@ export function BulletinStudio({
         // ignore
       }
       const list = await loadArchive();
-      let basePayload = makeDefaultPayload(initialDefaults);
+      let basePayload = makeDefaultPayload(initialDefaults, defaultStyle);
       if (!didAutoLoadRef.current && list.length > 0) {
         didAutoLoadRef.current = true;
         const latest = list[0];
-        basePayload = makeDefaultPayload(latest.payload);
+        basePayload = makeDefaultPayload(latest.payload, defaultStyle);
         setCurrentSavedId(latest.id);
         setCurrentStatus(latest.status);
         setLastEditorName(latest.last_editor_name || "");
         setLastUpdatedAt(latest.updated_at || "");
       }
-      // Auto-hydrate bottom rotation summary (& offering_member if blank) so OK preview never misses them
+      // Auto-hydrate offering_member & monthly 3-column rotation_table if blank
       if (
-        !basePayload.prayer_upcoming_text ||
-        !basePayload.offering_schedule_text ||
-        !basePayload.offering_member
+        !basePayload.offering_member ||
+        !basePayload.rotation_table ||
+        basePayload.rotation_table.length === 0
       ) {
         const rot = await fetchRotationForDate(basePayload.service_date);
         if (rot) {
@@ -251,16 +281,26 @@ export function BulletinStudio({
               basePayload.prayer_upcoming_text || rot.prayer_upcoming_text,
             offering_schedule_text:
               basePayload.offering_schedule_text || rot.offering_schedule_text,
+            rotation_table:
+              basePayload.rotation_table && basePayload.rotation_table.length > 0
+                ? basePayload.rotation_table
+                : rot.rotation_table,
+            rotation_month_label:
+              basePayload.rotation_month_label || rot.rotation_month_label,
           };
         }
       }
       setData(basePayload);
     })();
-  }, [loadArchive, fetchRotationForDate, initialDefaults]);
+  }, [loadArchive, fetchRotationForDate, initialDefaults, defaultStyle]);
 
   const ensureRotationHydrated = useCallback(
     async (payload: BulletinPayload): Promise<BulletinPayload> => {
-      if (payload.prayer_upcoming_text && payload.offering_schedule_text) {
+      if (
+        payload.offering_member &&
+        payload.rotation_table &&
+        payload.rotation_table.length > 0
+      ) {
         return payload;
       }
       const rot = await fetchRotationForDate(payload.service_date);
@@ -272,6 +312,12 @@ export function BulletinStudio({
           payload.prayer_upcoming_text || rot.prayer_upcoming_text,
         offering_schedule_text:
           payload.offering_schedule_text || rot.offering_schedule_text,
+        rotation_table:
+          payload.rotation_table && payload.rotation_table.length > 0
+            ? payload.rotation_table
+            : rot.rotation_table,
+        rotation_month_label:
+          payload.rotation_month_label || rot.rotation_month_label,
       };
       setData(hydrated);
       return hydrated;
@@ -285,7 +331,11 @@ export function BulletinStudio({
       setErrorMsg("");
       setStatusMsg("Python 엔진으로 미리보기 계산 중...");
       try {
-        const effectivePayload = await ensureRotationHydrated(payload);
+        const hydrated = await ensureRotationHydrated(payload);
+        const effectivePayload: BulletinPayload = {
+          ...hydrated,
+          layout: { ...hydrated.layout, style: defaultStyle },
+        };
         const res = await fetch("/api/bulletin/render", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -312,7 +362,7 @@ export function BulletinStudio({
         setBusy(false);
       }
     },
-    [ensureRotationHydrated]
+    [ensureRotationHydrated, defaultStyle]
   );
 
   async function handleParseMessage() {
@@ -370,12 +420,17 @@ export function BulletinStudio({
         offering_member: rot.offering_name || data.offering_member,
         prayer_upcoming_text: rot.prayer_upcoming_text || data.prayer_upcoming_text,
         offering_schedule_text: rot.offering_schedule_text || data.offering_schedule_text,
+        rotation_table: rot.rotation_table,
+        rotation_month_label: rot.rotation_month_label,
       };
       setData(nextData);
       const summaryParts: string[] = [];
       if (rot.prayer_name) summaryParts.push(`대표기도 '${rot.prayer_name}'`);
       if (rot.offering_name) summaryParts.push(`헌금위원 '${rot.offering_name}'`);
-      setStatusMsg(`${rot.service_date} 주일 ${summaryParts.join(" · ")} 불러옴`);
+      const monthDesc = rot.rotation_month_label
+        ? `${rot.rotation_month_label} 전체 ${rot.rotation_table.length}주 표`
+        : `월간 ${rot.rotation_table.length}주 표`;
+      setStatusMsg(`${rot.service_date} 주일 ${summaryParts.join(" · ")} (${monthDesc}) 불러옴`);
       await requestRender(nextData);
     } catch {
       setErrorMsg("대표기도·헌금위원 조회 중 오류가 발생했습니다.");
@@ -475,7 +530,11 @@ export function BulletinStudio({
     setErrorMsg("");
     setStatusMsg("한글 폰트 임베딩 A4 PDF 생성 중...");
     try {
-      const effectivePayload = await ensureRotationHydrated(data);
+      const hydrated = await ensureRotationHydrated(data);
+      const effectivePayload: BulletinPayload = {
+        ...hydrated,
+        layout: { ...hydrated.layout, style: defaultStyle },
+      };
       const res = await fetch("/api/bulletin/pdf", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -833,8 +892,8 @@ export function BulletinStudio({
                       type="button"
                       className="studio-text-btn"
                       style={{ fontSize: 11, padding: 0 }}
-                      onClick={handleFetchNextPrayer}
-                      title="이번 주 대표기도·헌금위원 및 하단 로테이션 일정을 한 번에 불러옵니다"
+                      onClick={() => handleFetchNextPrayer()}
+                      title="이번 주 대표기도와 헌금위원을 한 번에 불러옵니다"
                     >
                       이번주 대표기도·헌금위원 불러오기
                     </button>
@@ -971,13 +1030,13 @@ export function BulletinStudio({
               <div className="studio-field">
                 <label htmlFor="offering_member">
                   <span>
-                    헌금위원 <small>헌금찬양 다음 줄에 (헌금위원: OOO) 자동 출력</small>
+                    헌금위원 <small>헌금찬양 다음 줄에 헌금위원: OOO 자동 출력</small>
                   </span>
                   <button
                     type="button"
                     className="studio-text-btn"
                     style={{ fontSize: 11, padding: 0 }}
-                    onClick={handleFetchNextPrayer}
+                    onClick={() => handleFetchNextPrayer()}
                   >
                     이번주 불러오기
                   </button>
@@ -985,7 +1044,7 @@ export function BulletinStudio({
                 <input
                   id="offering_member"
                   maxLength={100}
-                  placeholder="예: 최효영집사"
+                  placeholder="예: 최효영 집사"
                   value={data.offering_member}
                   onChange={(e) =>
                     setData((p) => ({ ...p, offering_member: e.target.value }))
@@ -1010,52 +1069,150 @@ export function BulletinStudio({
                 />
               </div>
 
-              <div className="studio-field-pair">
-                <div className="studio-field">
-                  <label htmlFor="prayer_upcoming_text">
-                    <span>
-                      하단 대표기도 안내 (2주치) <small>선택</small>
+              <div className="studio-field">
+                <label>
+                  <span>
+                    하단 월간 로테이션 표{" "}
+                    <small>
+                      {data.rotation_month_label
+                        ? `${data.rotation_month_label} 전체 ${(data.rotation_table ?? []).length}주`
+                        : "날짜 | 대표기도 | 헌금위원"}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    className="studio-text-btn"
+                    style={{ fontSize: 11, padding: 0 }}
+                    onClick={() => handleFetchNextPrayer()}
+                  >
+                    월간 표 불러오기
+                  </button>
+                </label>
+
+                <div
+                  style={{
+                    border: "1px solid var(--line)",
+                    borderRadius: 10,
+                    padding: 8,
+                    display: "grid",
+                    gap: 6,
+                    background: "rgba(255, 255, 255, 0.55)",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "68px 1fr 1fr 26px",
+                      gap: 5,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: "var(--muted)",
+                      padding: "0 2px",
+                    }}
+                  >
+                    <span>{data.rotation_month_label ? `${data.rotation_month_label} 날짜` : "날짜"}</span>
+                    <span>대표기도</span>
+                    <span>헌금위원</span>
+                    <span />
+                  </div>
+
+                  {(data.rotation_table ?? []).map((row, idx) => (
+                    <div
+                      key={`rot-row-${idx}`}
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "68px 1fr 1fr 26px",
+                        gap: 5,
+                        alignItems: "center",
+                      }}
+                    >
+                      <input
+                        aria-label={`로테이션 ${idx + 1}행 날짜`}
+                        value={row.date}
+                        maxLength={40}
+                        placeholder="12/13"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setData((p) => ({
+                            ...p,
+                            rotation_table: (p.rotation_table ?? []).map((r, i) =>
+                              i === idx ? { ...r, date: val } : r
+                            ),
+                          }));
+                        }}
+                        style={{ minHeight: 32, padding: "4px 6px", fontSize: 12 }}
+                      />
+                      <input
+                        aria-label={`로테이션 ${idx + 1}행 대표기도`}
+                        value={row.prayer}
+                        maxLength={60}
+                        placeholder="대표기도"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setData((p) => ({
+                            ...p,
+                            rotation_table: (p.rotation_table ?? []).map((r, i) =>
+                              i === idx ? { ...r, prayer: val } : r
+                            ),
+                          }));
+                        }}
+                        style={{ minHeight: 32, padding: "4px 7px", fontSize: 12 }}
+                      />
+                      <input
+                        aria-label={`로테이션 ${idx + 1}행 헌금위원`}
+                        value={row.offering}
+                        maxLength={60}
+                        placeholder="헌금위원"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setData((p) => ({
+                            ...p,
+                            rotation_table: (p.rotation_table ?? []).map((r, i) =>
+                              i === idx ? { ...r, offering: val } : r
+                            ),
+                          }));
+                        }}
+                        style={{ minHeight: 32, padding: "4px 7px", fontSize: 12 }}
+                      />
+                      <button
+                        type="button"
+                        className="studio-btn studio-btn-sm studio-btn-danger"
+                        aria-label="행 삭제"
+                        style={{ minHeight: 30, padding: 0, width: 26 }}
+                        onClick={() =>
+                          setData((p) => ({
+                            ...p,
+                            rotation_table: (p.rotation_table ?? []).filter((_, i) => i !== idx),
+                          }))
+                        }
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: 11, color: "var(--muted)" }}>
+                      마지막 주일이면 다음 달 전체 주일이 자동 조회됩니다.
                     </span>
-                  </label>
-                  <textarea
-                    id="prayer_upcoming_text"
-                    rows={Math.max(1, data.prayer_upcoming_text.split("\n").length)}
-                    maxLength={300}
-                    placeholder="예: 12/20 지경아 권사 · 12/27 장명희 권사"
-                    value={data.prayer_upcoming_text}
-                    onKeyDown={(e) =>
-                      handleMultilineKeyDown(e, data.prayer_upcoming_text, (next) =>
-                        setData((p) => ({ ...p, prayer_upcoming_text: next }))
-                      )
-                    }
-                    onChange={(e) =>
-                      setData((p) => ({ ...p, prayer_upcoming_text: e.target.value }))
-                    }
-                    style={{ minHeight: 38, resize: "vertical" }}
-                  />
-                </div>
-                <div className="studio-field">
-                  <label htmlFor="offering_schedule_text">
-                    <span>
-                      하단 헌금위원 안내 (월간) <small>선택</small>
-                    </span>
-                  </label>
-                  <textarea
-                    id="offering_schedule_text"
-                    rows={Math.max(1, data.offering_schedule_text.split("\n").length)}
-                    maxLength={400}
-                    placeholder="예: 12/6 유경미집사 · 12/13 오은주집사 · 12/20 최효영집사 · 12/27 최주희집사"
-                    value={data.offering_schedule_text}
-                    onKeyDown={(e) =>
-                      handleMultilineKeyDown(e, data.offering_schedule_text, (next) =>
-                        setData((p) => ({ ...p, offering_schedule_text: next }))
-                      )
-                    }
-                    onChange={(e) =>
-                      setData((p) => ({ ...p, offering_schedule_text: e.target.value }))
-                    }
-                    style={{ minHeight: 38, resize: "vertical" }}
-                  />
+                    <button
+                      type="button"
+                      className="studio-btn studio-btn-sm"
+                      style={{ minHeight: 26, padding: "2px 8px", fontSize: 11 }}
+                      disabled={(data.rotation_table ?? []).length >= 6}
+                      onClick={() =>
+                        setData((p) => ({
+                          ...p,
+                          rotation_table: [
+                            ...(p.rotation_table ?? []),
+                            { date: "", prayer: "", offering: "" },
+                          ],
+                        }))
+                      }
+                    >
+                      + 행 추가
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1186,7 +1343,7 @@ export function BulletinStudio({
                             }}
                           >
                             {item === "sermon"
-                              ? `${data.preacher} : ${data.sermon}`
+                              ? `${data.sermon} / ${data.preacher}`
                               : String(
                                   data[item as keyof BulletinPayload] ||
                                     "(비어 있음)"
@@ -1499,13 +1656,14 @@ export function BulletinStudio({
                         type="button"
                         className="studio-btn studio-btn-sm"
                         onClick={() => {
-                          setData(makeDefaultPayload(item.payload));
+                          const loaded = makeDefaultPayload(item.payload, defaultStyle);
+                          setData(loaded);
                           setCurrentSavedId(item.id);
                           setCurrentStatus(item.status);
                           setLastEditorName(item.last_editor_name || "");
                           setLastUpdatedAt(item.updated_at || "");
                           setTab("weekly");
-                          requestRender(makeDefaultPayload(item.payload));
+                          requestRender(loaded);
                         }}
                       >
                         불러오기
@@ -1562,33 +1720,6 @@ export function BulletinStudio({
               <p>A4 210 × 297mm · 동일 주보 2장</p>
             </div>
             <div className="studio-preview-controls">
-              <div
-                className="studio-style-picker"
-                role="radiogroup"
-                aria-label="주보 디자인 선택"
-              >
-                {STYLES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={data.layout.style === s.id}
-                    className={`studio-style-btn ${
-                      data.layout.style === s.id ? "active" : ""
-                    }`}
-                    onClick={() => {
-                      const next: BulletinPayload = {
-                        ...data,
-                        layout: { ...data.layout, style: s.id },
-                      };
-                      setData(next);
-                      requestRender(next);
-                    }}
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
               <button
                 type="button"
                 className="studio-btn studio-btn-sm"

@@ -10,6 +10,7 @@ import type { UserProfile } from "@/lib/auth";
 import { canAccessWorshipStudio, canManageSite, defaultLandingPath } from "@/lib/roles";
 import { formatUserLabel } from "@/components/InternalNav";
 import { mountPixelLogo } from "@/lib/pixel-logo";
+import { InquirySection } from "@/components/InquirySection";
 
 const YejeSiteHtml = memo(function YejeSiteHtml({
   html,
@@ -18,15 +19,24 @@ const YejeSiteHtml = memo(function YejeSiteHtml({
   html: string;
   mainRef: React.RefObject<HTMLElement | null>;
 }) {
-  const markup = useMemo(() => ({ __html: html }), [html]);
+  const { beforeFooter, footerHtml } = useMemo(() => {
+    const idx = html.lastIndexOf('<footer id="contact"');
+    if (idx === -1) return { beforeFooter: html, footerHtml: "" };
+    return {
+      beforeFooter: html.slice(0, idx),
+      footerHtml: html.slice(idx),
+    };
+  }, [html]);
+
+  const beforeMarkup = useMemo(() => ({ __html: beforeFooter }), [beforeFooter]);
+  const footerMarkup = useMemo(() => ({ __html: footerHtml }), [footerHtml]);
+
   return (
-    <main
-      id="yeje-main"
-      ref={mainRef}
-      className="yeje-main"
-      tabIndex={-1}
-      dangerouslySetInnerHTML={markup}
-    />
+    <main id="yeje-main" ref={mainRef} className="yeje-main" tabIndex={-1}>
+      <div dangerouslySetInnerHTML={beforeMarkup} />
+      <InquirySection />
+      {footerHtml && <div dangerouslySetInnerHTML={footerMarkup} />}
+    </main>
   );
 });
 
@@ -51,8 +61,8 @@ export function YejeSiteClient({
   );
 
   const html = useMemo(
-    () => renderThemeHtml(activeTheme, initialData),
-    [activeTheme, initialData]
+    () => renderThemeHtml(activeTheme, initialData, { isLoggedIn: Boolean(profile) }),
+    [activeTheme, initialData, profile]
   );
 
   const activeNews = useMemo(

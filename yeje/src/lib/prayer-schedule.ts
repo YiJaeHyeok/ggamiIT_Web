@@ -155,6 +155,48 @@ export function getUpcomingPrayerDates(serviceDateIso: string): string[] {
   return [addDaysIso(serviceDateIso, 7), addDaysIso(serviceDateIso, 14)];
 }
 
+/**
+ * Monthly rotation Sunday rule for the bulletin 3-column table:
+ * - Given Sunday D:
+ *   - If (D + 7 days) is in the SAME month as D -> return all Sundays (1st..last day) of D's month.
+ *   - If (D + 7 days) is in the NEXT month (= D is the last Sunday of its month, e.g. 2026-12-27)
+ *     -> return all Sundays (1st..last day) of the NEXT month (e.g. 2027-01: 1/3, 1/10, 1/17, 1/24, 1/31).
+ */
+export function getMonthlyRotationSundays(serviceDateIso: string): {
+  year: number;
+  month: number;
+  monthLabel: string;
+  dates: string[];
+} {
+  const sundayIso = upcomingSunday(serviceDateIso);
+  const base = parseUtcDate(sundayIso);
+  const nextWeek = parseUtcDate(addDaysIso(sundayIso, 7));
+
+  const targetDate = nextWeek.getUTCMonth() !== base.getUTCMonth() ? nextWeek : base;
+  const targetYear = targetDate.getUTCFullYear();
+  const targetMonthIndex = targetDate.getUTCMonth(); // 0-based
+  const targetMonth = targetMonthIndex + 1;
+
+  const monthStart = new Date(Date.UTC(targetYear, targetMonthIndex, 1));
+  const monthEnd = new Date(Date.UTC(targetYear, targetMonthIndex + 1, 0));
+
+  const dates: string[] = [];
+  const cur = new Date(monthStart.getTime());
+  const offset = (7 - cur.getUTCDay()) % 7;
+  cur.setUTCDate(cur.getUTCDate() + offset);
+  while (cur.getTime() <= monthEnd.getTime()) {
+    dates.push(toIsoDate(cur));
+    cur.setUTCDate(cur.getUTCDate() + 7);
+  }
+
+  return {
+    year: targetYear,
+    month: targetMonth,
+    monthLabel: `${targetMonth}월`,
+    dates,
+  };
+}
+
 export interface RollingRosterRow {
   rosterIdx: number;
   originalNumber: number;

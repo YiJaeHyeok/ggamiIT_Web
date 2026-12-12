@@ -101,6 +101,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 
+    // Clear stale PPT slide_overrides so /ppt always reflects the latest saved/finalized bulletin
+    if (data?.id) {
+      await supabase.from("slide_overrides").delete().eq("bulletin_id", data.id);
+    }
+
     return NextResponse.json({ bulletin: data }, { status: 200 });
   } catch {
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });

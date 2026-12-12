@@ -58,9 +58,9 @@ export function mountPixelLogo(slot: HTMLElement): () => void {
 
     const rect = slot.getBoundingClientRect();
     const isMobile = window.innerWidth <= 640;
-    pad = isMobile ? 24 : 40;
-    logoW = Math.max(48, Math.round(rect.width || (isMobile ? 64 : 160)));
-    logoH = Math.max(44, Math.round(rect.height || (isMobile ? 60 : 151)));
+    pad = isMobile ? 24 : 44;
+    logoW = Math.max(48, Math.round(rect.width || (isMobile ? 64 : 220)));
+    logoH = Math.max(44, Math.round(rect.height || (isMobile ? 60 : 208)));
     dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const totalW = logoW + pad * 2;
@@ -86,9 +86,9 @@ export function mountPixelLogo(slot: HTMLElement): () => void {
     offCtx.drawImage(img, offsetX, offsetY, drawW, drawH);
 
     const imgData = offCtx.getImageData(0, 0, logoW, logoH).data;
-    // Choose step so desktop has ~1,600-2,400 particles and mobile ~800-1,300
-    const step = logoW <= 76 ? 2 : logoW <= 150 ? 2.5 : 3;
-    const pixelSize = logoW <= 76 ? 1.85 : step * 0.86;
+    // Choose dense particle step so enlarged desktop logo stays crisp and detailed
+    const step = logoW <= 84 ? 2 : logoW <= 180 ? 2.5 : 3;
+    const pixelSize = logoW <= 84 ? 1.85 : step * 0.86;
 
     const nextParticles: Particle[] = [];
     for (let y = 0; y < logoH; y += step) {
@@ -165,8 +165,11 @@ export function mountPixelLogo(slot: HTMLElement): () => void {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, totalW, totalH);
 
-    const radius = Math.max(48, Math.min(logoW, logoH) * 0.28);
-    const strength = pointer.pointerType === "touch" ? 64 : 52;
+    const radius =
+      pointer.pointerType === "touch"
+        ? Math.max(22, Math.min(logoW, logoH) * 0.13)
+        : Math.max(16, Math.min(logoW, logoH) * 0.1);
+    const strength = pointer.pointerType === "touch" ? 42 : 34;
 
     let stillMoving = pointer.active;
 
@@ -244,7 +247,7 @@ export function mountPixelLogo(slot: HTMLElement): () => void {
     }
     buildParticles();
     slot.classList.add("is-canvas-ready");
-    renderFrame(true);
+    renderFrame();
   };
 
   if (img.complete && img.naturalWidth > 0) {

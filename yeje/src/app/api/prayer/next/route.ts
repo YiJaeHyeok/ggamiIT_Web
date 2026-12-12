@@ -4,9 +4,8 @@ import { getCurrentUserProfile } from "@/lib/auth";
 import {
   addDaysIso,
   formatShortMonthDay,
-  getOfferingScheduleDates,
+  getMonthlyRotationSundays,
   getRosterSlotForDate,
-  getUpcomingPrayerDates,
   upcomingSunday,
 } from "@/lib/prayer-schedule";
 
@@ -18,6 +17,8 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const requestedDate = searchParams.get("date");
+  const rawWeeks = Number(searchParams.get("weeks"));
+  const weeks = rawWeeks === 2 ? 2 : 4;
 
   const supabase = await createClient();
   const [prayerRes, offeringRes] = await Promise.all([
@@ -70,10 +71,11 @@ export async function GET(request: Request) {
       })
     : [];
 
-  // Next 2 weeks of representative prayer (D+7, D+14)
+  // Today + following 3 Sundays of representative prayer (4 total)
   const prayerUpcoming =
     prayerRoster.length > 0
-      ? getUpcomingPrayerDates(serviceDate).map((isoDate) => {
+      ? Array.from({ length: 4 }, (_, i) => {
+          const isoDate = addDaysIso(serviceDate, i * 7);
           const slot = getRosterSlotForDate(isoDate, prayerRoster.length, "prayer");
           const member = prayerRoster[slot.index];
           return {
@@ -84,10 +86,11 @@ export async function GET(request: Request) {
         })
       : [];
 
-  // Monthly / rollover schedule for offering committee (Day 1..19 vs Day 20..31)
+  // Today + next Sunday of offering committee (2 total)
   const offeringSchedule =
     offeringRoster.length > 0
-      ? getOfferingScheduleDates(serviceDate).map((isoDate) => {
+      ? Array.from({ length: 2 }, (_, i) => {
+          const isoDate = addDaysIso(serviceDate, i * 7);
           const slot = getRosterSlotForDate(isoDate, offeringRoster.length, "offering");
           const member = offeringRoster[slot.index];
           return {
@@ -97,6 +100,22 @@ export async function GET(request: Request) {
           };
         })
       : [];
+
+  // Monthly 3-column rotation table (날짜 | 대표기도 | 헌금위원):
+  // If D is the last Sunday of its month, show all Sundays of NEXT month; else show all Sundays of D's month.
+  const monthly = getMonthlyRotationSundays(serviceDate);
+  const rotationTable = monthly.dates.map((isoDate) => {
+    const pSlot = getRosterSlotForDate(isoDate, prayerRoster.length, "prayer");
+    const oSlot = getRosterSlotForDate(isoDate, offeringRoster.length, "offering");
+    const pMember = pSlot.index >= 0 ? prayerRoster[pSlot.index] : null;
+    const oMember = oSlot.index >= 0 ? offeringRoster[oSlot.index] : null;
+    return {
+      date: isoDate,
+      label: formatShortMonthDay(isoDate),
+      prayer: pMember?.name ?? "",
+      offering: oMember?.name ?? "",
+    };
+  });
 
   return NextResponse.json({
     service_date: serviceDate,
@@ -110,5 +129,7 @@ export async function GET(request: Request) {
     offering_name: chosenOffering?.name ?? "",
     prayer_upcoming: prayerUpcoming,
     offering_schedule: offeringSchedule,
+    rotation_table: rotationTable,
+    rotation_month_label: monthly.monthLabel,
   });
 }

@@ -97,6 +97,12 @@ export async function PATCH(
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
+
+    // Clear stale PPT slide_overrides when bulletin content or finalized status changes
+    if (data?.id && (body?.payload || body?.status === "finalized")) {
+      await supabase.from("slide_overrides").delete().eq("bulletin_id", data.id);
+    }
+
     return NextResponse.json({ bulletin: data });
   } catch {
     return NextResponse.json({ error: "잘못된 요청입니다." }, { status: 400 });

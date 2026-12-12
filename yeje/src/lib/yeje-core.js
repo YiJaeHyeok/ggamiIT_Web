@@ -359,7 +359,10 @@
           badge: cleanText(item.badge, fb.badge, 40),
           duration: cleanText(item.duration, fb.duration, 60),
           roads: cleanText(item.roads, fb.roads, 160),
-          description: cleanText(item.description, fb.description, 320),
+          description:
+            typeof item.description === 'string'
+              ? cleanOptionalText(item.description, 320)
+              : fb.description,
           tip: cleanOptionalText(typeof item.tip === 'string' ? item.tip : fb.tip, 200),
           originQuery: cleanText(item.originQuery, fb.originQuery, 160)
         };

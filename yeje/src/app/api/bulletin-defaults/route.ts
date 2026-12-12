@@ -19,6 +19,8 @@ export async function GET() {
   return NextResponse.json({ data: row?.data ?? {}, updated_at: row?.updated_at ?? null });
 }
 
+const ALLOWED_STYLES = new Set(["minimal", "default", "classic", "split"]);
+
 export async function PUT(request: Request) {
   const profile = await getCurrentUserProfile();
   if (!profile) {
@@ -30,16 +32,37 @@ export async function PUT(request: Request) {
 
   try {
     const body = await request.json();
-    const payload = body?.data ?? body;
-    if (!payload || typeof payload !== "object") {
+    const rawPayload = body?.data ?? body;
+    if (!rawPayload || typeof rawPayload !== "object") {
       return NextResponse.json({ error: "올바른 설정 객체가 필요합니다." }, { status: 400 });
     }
 
     const supabase = await createClient();
+    const { data: existingRow } = await supabase
+      .from("bulletin_defaults")
+      .select("data")
+      .eq("id", 1)
+      .maybeSingle();
+    const existingData = (existingRow?.data ?? {}) as Record<string, unknown>;
+    const existingStyle =
+      typeof existingData.default_style === "string" && ALLOWED_STYLES.has(existingData.default_style)
+        ? existingData.default_style
+        : "minimal";
+
+    const nextPayload: Record<string, unknown> = { ...(rawPayload as Record<string, unknown>) };
+    if (profile.role === "admin") {
+      const requested = nextPayload.default_style;
+      nextPayload.default_style =
+        typeof requested === "string" && ALLOWED_STYLES.has(requested) ? requested : existingStyle;
+    } else {
+      // Only admin can change default_style; preserve existing style for non-admin editors
+      nextPayload.default_style = existingStyle;
+    }
+
     const { error } = await supabase.from("bulletin_defaults").upsert(
       {
         id: 1,
-        data: payload,
+        data: nextPayload,
         updated_by: profile.id,
         updated_at: new Date().toISOString(),
       },
@@ -49,7 +72,7 @@ export async function PUT(request: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    return NextResponse.json({ ok: true, data: payload });
+    return NextResponse.json({ ok: true, data: nextPayload });
   } catch {
     return NextResponse.json({ error: "요청 형식이 올바르지 않습니다." }, { status: 400 });
   }

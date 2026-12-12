@@ -27,7 +27,17 @@ export interface ChurchSiteData {
     floorSummary: string;
     steps: Array<{ step: string; title: string; description: string }>;
     memo: string;
-    routesFrom: Array<{ area: string; duration: string; note: string }>;
+    routesFrom: Array<{
+      id?: string;
+      area: string;
+      badge?: string;
+      duration: string;
+      roads?: string;
+      description?: string;
+      tip?: string;
+      originQuery?: string;
+      note?: string;
+    }>;
     googleMapsUrl: string;
     wazeUrl: string;
   };

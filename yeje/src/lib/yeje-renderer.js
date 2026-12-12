@@ -133,7 +133,7 @@ import core from './yeje-core.js';
       ${data.contact.email ? `<p class="yeje-footer-row"><strong${styleAttr}>이메일</strong><span><a class="yeje-contact-link" href="mailto:${e(data.contact.email)}">${e(data.contact.email)}</a></span></p>` : ''}
       ${renderSnsButtons(data.contact)}
       ${data.contact.messengerNote ? `<p>${e(data.contact.messengerNote)}</p>` : ''}
-      <button type="button" class="yeje-footer-admin-link" data-open-admin>Admin</button>
+      <button type="button" class="yeje-footer-admin-link" data-open-admin>Login</button>
     `;
   }
 
@@ -181,7 +181,7 @@ import core from './yeje-core.js';
                 ${sec.showWorshipSpace ? '<a href="#worship">예배 · 공동체</a>' : ''}
                 ${sec.showNews ? '<a href="#news">교회 소식</a>' : ''}
                 <a href="#contact">연락처</a>
-                <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+                <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
               </nav>
               <div class="tc-mobile-actions">
                 <a class="tc-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
@@ -390,7 +390,7 @@ import core from './yeje-core.js';
             ${sec.showWorshipSpace ? '<a href="#worship">예배와 공간</a>' : ''}
             ${sec.showNews ? '<a href="#news">소식</a>' : ''}
             <a href="#contact">연락처</a>
-            <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+            <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
           </nav>
           <div class="tc-mobile-actions">
             <a class="tc-mobile-quick tw-mobile-quick" href="#wayfinding">오시는 길 ↓</a>
@@ -588,7 +588,7 @@ import core from './yeje-core.js';
             ${sec.showWorshipSpace ? '<a href="#worship">예배와 공간</a>' : ''}
             ${sec.showNews ? '<a href="#news">교회 소식</a>' : ''}
             <a href="#contact">연락처</a>
-            <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+            <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
           </nav>
           <div class="tr-header-contact">
             ${data.contact.phone ? `<span>Tel: ${e(data.contact.phone)}</span>` : ''}
@@ -792,7 +792,7 @@ import core from './yeje-core.js';
                 ${sec.showNews ? '<a href="#news">교회 소식</a>' : ''}
                 <a href="#contact">연락처</a>
                 <a class="td2-nav-pill" href="#wayfinding">첫 방문 안내</a>
-                <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+                <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
               </nav>
               <div class="td2-mobile-actions">
                 <a class="td2-mobile-btn" href="#wayfinding">오시는 길 ↓</a>
@@ -917,7 +917,7 @@ import core from './yeje-core.js';
                     <strong>${e(r.area)}</strong>
                     <span>${e(r.duration)}</span>
                   </div>
-                  <p>${e(r.description)}</p>
+                  ${r.description ? `<p>${e(r.description)}</p>` : ''}
                   <a href="${e(core.buildDirectionsUrl(r.originQuery, links.address))}" target="_blank" rel="noopener noreferrer">경로 보기 ↗</a>
                 </article>
               `
@@ -941,7 +941,7 @@ import core from './yeje-core.js';
           <div data-reveal data-reveal-delay="1">
             <span class="td2-sec-kicker">03 / WORSHIP &amp; FELLOWSHIP</span>
             <h2 id="td2-worship-title">${e(data.churchName)} 예배와 공간</h2>
-            <p class="td2-sec-lead">${e(data.welcomeNote)}</p>
+            ${data.welcomeNote ? `<p class="td2-sec-lead">${e(data.welcomeNote)}</p>` : ''}
             <div class="td2-service-cards">
               ${data.services
                 .map(
@@ -1033,7 +1033,7 @@ import core from './yeje-core.js';
                 <a href="#map-guide">MAP</a>
                 ${sec.showNews ? '<a href="#news">NEWS</a>' : ''}
                 <a href="#contact">CONTACT</a>
-                <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+                <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
               </nav>
               <div class="th5-mobile-actions">
                 <a class="th5-mobile-btn" href="#wayfinding">오시는 길 ↓</a>
@@ -1078,7 +1078,7 @@ import core from './yeje-core.js';
             <span class="th5-sec-kicker" data-stagger-item style="--stagger-i:0">01 · WELCOME TO YEJE</span>
             <h2 id="th5-sanctuary-title" data-stagger-item style="--stagger-i:1">${e(data.welcomeTitle).replace(/\n/g, '<br>')}</h2>
             <p class="th5-body" data-stagger-item style="--stagger-i:2">${e(data.welcomeBody)}</p>
-            <p class="th5-note" data-stagger-item style="--stagger-i:3">${e(data.welcomeNote)}</p>
+            ${data.welcomeNote ? `<p class="th5-note" data-stagger-item style="--stagger-i:3">${e(data.welcomeNote)}</p>` : ''}
             <div class="th5-service-list">
               ${data.services
                 .map(
@@ -1154,7 +1154,7 @@ import core from './yeje-core.js';
                   <strong>${e(r.area)}</strong>
                   <span>${e(r.duration)}</span>
                 </div>
-                <p>${e(r.description)}</p>
+                ${r.description ? `<p>${e(r.description)}</p>` : ''}
                 <a href="${e(core.buildDirectionsUrl(r.originQuery, links.address))}" target="_blank" rel="noopener noreferrer">구글 길찾기 ↗</a>
               </article>
             `
@@ -1246,7 +1246,7 @@ import core from './yeje-core.js';
               </a>
               <div class="ts3-win-right">
                 <a class="ts3-win-link" href="${e(links.googleMapsUrl)}" target="_blank" rel="noopener noreferrer">Maps ↗</a>
-                <button type="button" class="yeje-nav-admin" data-open-admin>ADMIN</button>
+                <button type="button" class="yeje-nav-admin" data-open-admin>LOGIN</button>
               </div>
             </header>
 
@@ -1277,7 +1277,7 @@ import core from './yeje-core.js';
             <span class="th5-sec-kicker">01 · WELCOME TO YEJE</span>
             <h2 id="ts3-welcome-title">${e(data.welcomeTitle).replace(/\n/g, '<br>')}</h2>
             <p class="th5-body">${e(data.welcomeBody)}</p>
-            <p class="th5-note">${e(data.welcomeNote)}</p>
+            ${data.welcomeNote ? `<p class="th5-note">${e(data.welcomeNote)}</p>` : ''}
             <div class="th5-service-list">
               ${data.services
                 .map(
@@ -1353,7 +1353,7 @@ import core from './yeje-core.js';
                   <strong>${e(r.area)}</strong>
                   <span>${e(r.duration)}</span>
                 </div>
-                <p>${e(r.description)}</p>
+                ${r.description ? `<p>${e(r.description)}</p>` : ''}
                 <a href="${e(core.buildDirectionsUrl(r.originQuery, links.address))}" target="_blank" rel="noopener noreferrer">구글 길찾기 ↗</a>
               </article>
             `
@@ -1438,7 +1438,7 @@ import core from './yeje-core.js';
             ${sec.showNews ? '<a href="#news">교회 소식</a>' : ''}
             <a href="#contact">연락처</a>
             <a class="tt4-nav-solid" href="#wayfinding">VISIT · 1F C-1-1</a>
-            <button type="button" class="tt4-nav-outline" data-open-admin>ADMIN</button>
+            <button type="button" class="tt4-nav-outline" data-open-admin>LOGIN</button>
           </nav>
 
           <div class="tt4-mobile-actions">
@@ -1594,7 +1594,7 @@ import core from './yeje-core.js';
                   <strong>${e(r.area)}</strong>
                   <span>${e(r.duration)}</span>
                 </div>
-                <p>${e(r.description)}</p>
+                ${r.description ? `<p>${e(r.description)}</p>` : ''}
                 <a href="${e(core.buildDirectionsUrl(r.originQuery, links.address))}" target="_blank" rel="noopener noreferrer">구글 길찾기 ↗</a>
               </article>
             `
@@ -1651,12 +1651,20 @@ import core from './yeje-core.js';
   }
 
 
-export function renderThemeHtml(themeId, data) {
+export function renderThemeHtml(themeId, data, options = {}) {
   const normalized = core.normalizeThemeId(themeId);
-  if (normalized === 'h5') return renderThemeH5(data);
-  if (normalized === 's3') return renderThemeS3(data);
-  if (normalized === 't4') return renderThemeT4(data);
-  if (normalized === 'w') return renderThemeW(data);
-  if (normalized === 'r') return renderThemeR(data);
-  return renderThemeC(data);
+  let html;
+  if (normalized === 'h5') html = renderThemeH5(data);
+  else if (normalized === 's3') html = renderThemeS3(data);
+  else if (normalized === 't4') html = renderThemeT4(data);
+  else if (normalized === 'w') html = renderThemeW(data);
+  else if (normalized === 'r') html = renderThemeR(data);
+  else html = renderThemeC(data);
+
+  if (options && options.isLoggedIn) {
+    html = html
+      .replace(/(data-open-admin>)LOGIN(<\/button>)/g, '$1MANAGE$2')
+      .replace(/(data-open-admin>)Login(<\/button>)/g, '$1Manage$2');
+  }
+  return html;
 }

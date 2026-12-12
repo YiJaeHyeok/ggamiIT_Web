@@ -14,6 +14,7 @@ import {
   type UserRole,
 } from "@/lib/roles";
 import { UtilityDownloadContent } from "@/components/DownloadsClient";
+import { formatKstTimestamp } from "@/lib/prayer-schedule";
 
 type AdminTab =
   | "theme"
@@ -22,9 +23,22 @@ type AdminTab =
   | "photos"
   | "bulletin"
   | "ppt"
+  | "inquiries"
   | "accounts"
   | "utility"
   | "backup";
+
+interface InquiryRow {
+  id: string;
+  category: "church" | "website";
+  name: string;
+  contact: string;
+  message: string;
+  status: "new" | "in_progress" | "done";
+  admin_note: string;
+  created_at: string;
+  updated_at: string;
+}
 
 interface AccountRow {
   id: string;
@@ -77,6 +91,14 @@ export function AdminPanel({
   const [newRole, setNewRole] = useState<UserRole>("ops");
   const [resetPwMap, setResetPwMap] = useState<Record<string, string>>({});
 
+  // Inquiry board state
+  const [inquiries, setInquiries] = useState<InquiryRow[]>([]);
+  const [unreadInquiries, setUnreadInquiries] = useState<number>(0);
+  const [inqCategoryFilter, setInqCategoryFilter] = useState<"all" | "church" | "website">("all");
+  const [inqStatusFilter, setInqStatusFilter] = useState<"all" | "new" | "in_progress" | "done">("all");
+  const [inqNoteMap, setInqNoteMap] = useState<Record<string, string>>({});
+  const [inqStatusMap, setInqStatusMap] = useState<Record<string, "new" | "in_progress" | "done">>({});
+
   function updateSite(updater: (prev: ChurchSiteData) => ChurchSiteData) {
     setSite(updater);
     setSiteDirty(true);
@@ -102,6 +124,38 @@ export function AdminPanel({
     }
   }, []);
 
+  const loadInquiries = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/inquiries");
+      if (res.ok) {
+        const j = await res.json();
+        const list: InquiryRow[] = j.inquiries ?? [];
+        setInquiries(list);
+        setUnreadInquiries(Number(j.unreadCount ?? 0));
+        setInqNoteMap((prev) => {
+          const next = { ...prev };
+          for (const row of list) {
+            if (next[row.id] === undefined) next[row.id] = row.admin_note || "";
+          }
+          return next;
+        });
+        setInqStatusMap((prev) => {
+          const next = { ...prev };
+          for (const row of list) {
+            if (next[row.id] === undefined) next[row.id] = row.status;
+          }
+          return next;
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    loadInquiries();
+  }, [loadInquiries]);
+
   useEffect(() => {
     if (tab === "ppt") {
       (async () => {
@@ -118,8 +172,57 @@ export function AdminPanel({
       })();
     } else if (tab === "accounts") {
       loadAccounts();
+    } else if (tab === "inquiries") {
+      loadInquiries();
     }
-  }, [tab, loadAccounts]);
+  }, [tab, loadAccounts, loadInquiries]);
+
+  async function handleSaveInquiry(id: string) {
+    setBusy(true);
+    setMsg("");
+    setErr("");
+    try {
+      const res = await fetch("/api/admin/inquiries", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          status: inqStatusMap[id] ?? "new",
+          admin_note: inqNoteMap[id] ?? "",
+        }),
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setErr(j.error || "문의 상태 저장에 실패했습니다.");
+      } else {
+        setMsg("문의 상태 및 관리자 메모가 저장되었습니다.");
+        await loadInquiries();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteInquiry(id: string) {
+    if (!window.confirm("이 문의 내역을 삭제할까요?")) return;
+    setBusy(true);
+    setMsg("");
+    setErr("");
+    try {
+      const res = await fetch(`/api/admin/inquiries?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const j = await res.json();
+      if (!res.ok) {
+        setErr(j.error || "문의 삭제에 실패했습니다.");
+      } else {
+        setMsg("문의 내역이 삭제되었습니다.");
+        await loadInquiries();
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function handleSaveSite() {
     setBusy(true);
@@ -411,6 +514,10 @@ export function AdminPanel({
               ["photos", "사진 관리"],
               ["bulletin", "주보 기본 템플릿"],
               ["ppt", "성경 DB · PPT 템플릿"],
+              [
+                "inquiries",
+                unreadInquiries > 0 ? `문의 게시판 (${unreadInquiries})` : "문의 게시판",
+              ],
               ...(isAdmin ? ([["accounts", "계정 · 권한"]] as Array<[AdminTab, string]>) : []),
               ["utility", "유틸리티 다운로드"],
               ...(allowBackup ? ([["backup", "백업 · 복원"]] as Array<[AdminTab, string]>) : []),
@@ -595,6 +702,19 @@ export function AdminPanel({
                 onChange={(e) => updateSite((p) => ({ ...p, welcomeBody: e.target.value }))}
               />
             </div>
+            <div className="studio-field">
+              <label htmlFor="admin-welcome-note">
+                환영 인사 보조 안내 (복장·식사 등 · 비워두면 홈페이지에서 숨김)
+              </label>
+              <textarea
+                id="admin-welcome-note"
+                className="studio-textarea"
+                rows={2}
+                placeholder="예: 편한 복장으로 오셔도 좋습니다. 예배 후에는 함께 식사를 나눕니다."
+                value={site.welcomeNote ?? ""}
+                onChange={(e) => updateSite((p) => ({ ...p, welcomeNote: e.target.value }))}
+              />
+            </div>
             <div className="studio-field-pair">
               <div className="studio-field">
                 <label htmlFor="admin-phone">전화번호 (원터치 tel: 링크)</label>
@@ -685,6 +805,353 @@ export function AdminPanel({
                   }))
                 }
               />
+            </div>
+
+            <div
+              style={{
+                borderTop: "1px solid var(--line)",
+                paddingTop: 16,
+                marginTop: 6,
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15 }}>
+                    예배 시간표 ({site.services.length}/12)
+                  </h3>
+                  <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--muted)" }}>
+                    공식 홈페이지 예배 안내 섹션에 표시되는 예배·모임 목록입니다.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="studio-btn studio-btn-sm studio-btn-primary"
+                  disabled={site.services.length >= 12}
+                  onClick={() =>
+                    updateSite((p) => ({
+                      ...p,
+                      services: [
+                        ...p.services,
+                        {
+                          id: `svc-${Date.now()}`,
+                          name: "새 예배 / 모임",
+                          time: "매주 주일 오전 11:00",
+                          place: "M-AVENUE 1층 C-1-1",
+                          note: "",
+                        },
+                      ],
+                    }))
+                  }
+                >
+                  + 예배 추가
+                </button>
+              </div>
+
+              {site.services.map((svc, idx) => (
+                <div
+                  key={svc.id || `svc-${idx}`}
+                  className="studio-subcard"
+                  style={{ display: "grid", gap: 10 }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13.5 }}>
+                      #{idx + 1} · {svc.name || "새 예배"}
+                    </strong>
+                    <button
+                      type="button"
+                      className="studio-btn studio-btn-sm studio-btn-danger"
+                      disabled={site.services.length <= 1}
+                      onClick={() =>
+                        updateSite((p) => ({
+                          ...p,
+                          services: p.services.filter((_, i) => i !== idx),
+                        }))
+                      }
+                    >
+                      삭제
+                    </button>
+                  </div>
+
+                  <div className="studio-field-pair">
+                    <div className="studio-field">
+                      <label htmlFor={`svc-name-${idx}`}>예배명</label>
+                      <input
+                        id={`svc-name-${idx}`}
+                        className="studio-input"
+                        value={svc.name || ""}
+                        placeholder="예: 주일 예배"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            services: p.services.map((s, i) =>
+                              i === idx ? { ...s, name: val } : s
+                            ),
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div className="studio-field">
+                      <label htmlFor={`svc-time-${idx}`}>시간</label>
+                      <input
+                        id={`svc-time-${idx}`}
+                        className="studio-input"
+                        value={svc.time || ""}
+                        placeholder="예: 매주 주일 오전 11:00"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            services: p.services.map((s, i) =>
+                              i === idx ? { ...s, time: val } : s
+                            ),
+                          }));
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="studio-field-pair">
+                    <div className="studio-field">
+                      <label htmlFor={`svc-place-${idx}`}>장소</label>
+                      <input
+                        id={`svc-place-${idx}`}
+                        className="studio-input"
+                        value={svc.place || ""}
+                        placeholder="예: M-AVENUE 1층 C-1-1"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            services: p.services.map((s, i) =>
+                              i === idx ? { ...s, place: val } : s
+                            ),
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div className="studio-field">
+                      <label htmlFor={`svc-note-${idx}`}>설명 (선택)</label>
+                      <input
+                        id={`svc-note-${idx}`}
+                        className="studio-input"
+                        value={svc.note || ""}
+                        placeholder="예: 찬양 · 말씀 · 예배 후 식사 교제"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            services: p.services.map((s, i) =>
+                              i === idx ? { ...s, note: val } : s
+                            ),
+                          }));
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div
+              style={{
+                borderTop: "1px solid var(--line)",
+                paddingTop: 16,
+                marginTop: 6,
+                display: "grid",
+                gap: 12,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15 }}>
+                    주요 주거지별 오시는 길 (차량 소요시간 · 경로 안내) ({site.wayfinding.routesFrom.length}/6)
+                  </h3>
+                  <p style={{ margin: "3px 0 0", fontSize: 12, color: "var(--muted)" }}>
+                    공식 홈페이지 히어로 하단 요약 바와 오시는 길 카드에 즉시 반영됩니다.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="studio-btn studio-btn-sm studio-btn-primary"
+                  disabled={site.wayfinding.routesFrom.length >= 6}
+                  onClick={() =>
+                    updateSite((p) => ({
+                      ...p,
+                      wayfinding: {
+                        ...p.wayfinding,
+                        routesFrom: [
+                          ...p.wayfinding.routesFrom,
+                          {
+                            id: `route-${Date.now()}`,
+                            area: "새 지역명",
+                            badge: "차량 10분",
+                            duration: "차량 약 10분",
+                            roads: "",
+                            description: "주요 진입 경로 설명을 입력하세요.",
+                            tip: "",
+                            originQuery: "Kuala Lumpur",
+                          },
+                        ],
+                      },
+                    }))
+                  }
+                >
+                  + 지역 추가
+                </button>
+              </div>
+
+              {site.wayfinding.routesFrom.map((route, idx) => (
+                <div
+                  key={route.id || `route-${idx}`}
+                  className="studio-subcard"
+                  style={{ display: "grid", gap: 10 }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <strong style={{ fontSize: 13.5 }}>
+                      #{idx + 1} · {route.area || "지역"}
+                    </strong>
+                    <button
+                      type="button"
+                      className="studio-btn studio-btn-sm studio-btn-danger"
+                      disabled={site.wayfinding.routesFrom.length <= 1}
+                      onClick={() =>
+                        updateSite((p) => ({
+                          ...p,
+                          wayfinding: {
+                            ...p.wayfinding,
+                            routesFrom: p.wayfinding.routesFrom.filter((_, i) => i !== idx),
+                          },
+                        }))
+                      }
+                    >
+                      삭제
+                    </button>
+                  </div>
+
+                  <div className="studio-field-pair">
+                    <div className="studio-field">
+                      <label htmlFor={`route-area-${idx}`}>지역명</label>
+                      <input
+                        id={`route-area-${idx}`}
+                        className="studio-input"
+                        value={route.area || ""}
+                        placeholder="예: Mont Kiara"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            wayfinding: {
+                              ...p.wayfinding,
+                              routesFrom: p.wayfinding.routesFrom.map((r, i) =>
+                                i === idx ? { ...r, area: val } : r
+                              ),
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                    <div className="studio-field">
+                      <label htmlFor={`route-duration-${idx}`}>차량 소요시간</label>
+                      <input
+                        id={`route-duration-${idx}`}
+                        className="studio-input"
+                        value={route.duration || ""}
+                        placeholder="예: 차량 약 5~10분 (3~4km)"
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          updateSite((p) => ({
+                            ...p,
+                            wayfinding: {
+                              ...p.wayfinding,
+                              routesFrom: p.wayfinding.routesFrom.map((r, i) =>
+                                i === idx ? { ...r, duration: val } : r
+                              ),
+                            },
+                          }));
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="studio-field">
+                    <label htmlFor={`route-origin-${idx}`}>구글 길찾기 출발지</label>
+                    <input
+                      id={`route-origin-${idx}`}
+                      className="studio-input"
+                      value={route.originQuery || ""}
+                      placeholder="예: Mont Kiara, Kuala Lumpur"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateSite((p) => ({
+                          ...p,
+                          wayfinding: {
+                            ...p.wayfinding,
+                            routesFrom: p.wayfinding.routesFrom.map((r, i) =>
+                              i === idx ? { ...r, originQuery: val } : r
+                            ),
+                          },
+                        }));
+                      }}
+                    />
+                  </div>
+
+                  <div className="studio-field">
+                    <label htmlFor={`route-desc-${idx}`}>경로 설명</label>
+                    <textarea
+                      id={`route-desc-${idx}`}
+                      className="studio-textarea"
+                      rows={2}
+                      value={route.description || ""}
+                      placeholder="주요 도로 및 진입 안내를 입력하세요."
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        updateSite((p) => ({
+                          ...p,
+                          wayfinding: {
+                            ...p.wayfinding,
+                            routesFrom: p.wayfinding.routesFrom.map((r, i) =>
+                              i === idx ? { ...r, description: val } : r
+                            ),
+                          },
+                        }));
+                      }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </section>
         )}
@@ -984,6 +1451,40 @@ export function AdminPanel({
                 }
               />
             </div>
+            {profile.role === "admin" ? (
+              <div className="studio-field">
+                <label htmlFor="bd-default-style">
+                  기본 주보 디자인 <small>(관리자 전용 · /bulletin 전체에 단일 적용)</small>
+                </label>
+                <select
+                  id="bd-default-style"
+                  className="studio-input"
+                  value={String(bDefaults.default_style ?? "minimal")}
+                  onChange={(e) =>
+                    updateBDefaults((p) => ({ ...p, default_style: e.target.value }))
+                  }
+                >
+                  <option value="minimal">미니멀 (기본)</option>
+                  <option value="default">기본</option>
+                  <option value="classic">클래식</option>
+                  <option value="split">분할형</option>
+                </select>
+              </div>
+            ) : (
+              <p className="studio-subtitle" style={{ margin: 0, fontSize: 12.5 }}>
+                기본 주보 디자인은 관리자(admin) 계정만 변경할 수 있습니다. (현재 적용:{" "}
+                <strong>
+                  {bDefaults.default_style === "default"
+                    ? "기본"
+                    : bDefaults.default_style === "classic"
+                    ? "클래식"
+                    : bDefaults.default_style === "split"
+                    ? "분할형"
+                    : "미니멀"}
+                </strong>
+                )
+              </p>
+            )}
           </section>
         )}
 
@@ -1230,6 +1731,199 @@ export function AdminPanel({
                 );
               })}
             </div>
+          </section>
+        )}
+
+        {tab === "inquiries" && (
+          <section className="studio-card" style={{ display: "grid", gap: 16 }}>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              <div>
+                <h2 style={{ margin: 0, fontSize: 16 }}>
+                  문의 게시판 ({inquiries.length}건 · 미확인 {unreadInquiries}건)
+                </h2>
+                <p className="studio-subtitle" style={{ margin: "4px 0 0", fontSize: 12.5 }}>
+                  추후 Google Apps Script 웹훅(<code>INQUIRY_WEBHOOK_URL</code>)을 연결하면 새 문의 접수 시 이메일 알림도 자동 발송됩니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="studio-btn studio-btn-sm"
+                disabled={busy}
+                onClick={loadInquiries}
+              >
+                새로고침
+              </button>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <select
+                aria-label="문의 분류 필터"
+                className="studio-input"
+                style={{ width: "auto", minWidth: 130 }}
+                value={inqCategoryFilter}
+                onChange={(e) =>
+                  setInqCategoryFilter(e.target.value as "all" | "church" | "website")
+                }
+              >
+                <option value="all">분류: 전체</option>
+                <option value="church">교회 문의</option>
+                <option value="website">홈페이지 개선</option>
+              </select>
+              <select
+                aria-label="문의 상태 필터"
+                className="studio-input"
+                style={{ width: "auto", minWidth: 130 }}
+                value={inqStatusFilter}
+                onChange={(e) =>
+                  setInqStatusFilter(
+                    e.target.value as "all" | "new" | "in_progress" | "done"
+                  )
+                }
+              >
+                <option value="all">상태: 전체</option>
+                <option value="new">미확인</option>
+                <option value="in_progress">확인중</option>
+                <option value="done">완료</option>
+              </select>
+            </div>
+
+            {(() => {
+              const filtered = inquiries.filter((row) => {
+                if (inqCategoryFilter !== "all" && row.category !== inqCategoryFilter) return false;
+                if (inqStatusFilter !== "all" && row.status !== inqStatusFilter) return false;
+                return true;
+              });
+              if (filtered.length === 0) {
+                return (
+                  <p style={{ margin: 0, fontSize: 13.5, color: "var(--muted)" }}>
+                    조건에 해당하는 문의 내역이 없습니다.
+                  </p>
+                );
+              }
+              return (
+                <div style={{ display: "grid", gap: 12 }}>
+                  {filtered.map((row) => (
+                    <div
+                      key={row.id}
+                      className="studio-subcard"
+                      style={{ display: "grid", gap: 10 }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                          <span
+                            className={`studio-badge ${
+                              row.category === "website"
+                                ? "studio-badge-cream"
+                                : "studio-badge-green"
+                            }`}
+                          >
+                            {row.category === "website" ? "홈페이지 개선" : "교회 문의"}
+                          </span>
+                          <span className="studio-badge">
+                            {row.status === "done"
+                              ? "완료"
+                              : row.status === "in_progress"
+                              ? "확인중"
+                              : "미확인"}
+                          </span>
+                          <strong style={{ fontSize: 14 }}>{row.name}</strong>
+                          {row.contact && (
+                            <span style={{ fontSize: 12.5, color: "var(--muted)" }}>
+                              · {row.contact}
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: 12, color: "var(--muted)" }}>
+                          {formatKstTimestamp(row.created_at)}
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          whiteSpace: "pre-line",
+                          fontSize: 13.5,
+                          lineHeight: 1.6,
+                          padding: "10px 12px",
+                          borderRadius: 8,
+                          background: "rgba(255, 255, 255, 0.7)",
+                          border: "1px solid var(--line)",
+                        }}
+                      >
+                        {row.message}
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                        }}
+                      >
+                        <select
+                          aria-label="처리 상태"
+                          className="studio-input"
+                          style={{ width: 110 }}
+                          value={inqStatusMap[row.id] ?? row.status}
+                          onChange={(e) =>
+                            setInqStatusMap((p) => ({
+                              ...p,
+                              [row.id]: e.target.value as "new" | "in_progress" | "done",
+                            }))
+                          }
+                        >
+                          <option value="new">미확인</option>
+                          <option value="in_progress">확인중</option>
+                          <option value="done">완료</option>
+                        </select>
+                        <input
+                          type="text"
+                          className="studio-input"
+                          style={{ flex: 1, minWidth: 180 }}
+                          placeholder="관리자 메모 (내부용)"
+                          value={inqNoteMap[row.id] ?? row.admin_note}
+                          onChange={(e) =>
+                            setInqNoteMap((p) => ({ ...p, [row.id]: e.target.value }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="studio-btn studio-btn-sm studio-btn-primary"
+                          disabled={busy}
+                          onClick={() => handleSaveInquiry(row.id)}
+                        >
+                          저장
+                        </button>
+                        <button
+                          type="button"
+                          className="studio-btn studio-btn-sm studio-btn-danger"
+                          disabled={busy}
+                          onClick={() => handleDeleteInquiry(row.id)}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
         )}
 

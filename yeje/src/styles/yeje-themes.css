@@ -3126,9 +3126,9 @@ body[data-theme="h5"] {
 }
 
 .th5-center-logo-wrap {
-  --logo-w: clamp(136px, 14vw, 196px);
-  --logo-h: clamp(128px, 13.2vw, 185px);
-  --logo-pad: 40px;
+  --logo-w: clamp(115px, 11vw, 155px);
+  --logo-h: clamp(108px, 10.4vw, 146px);
+  --logo-pad: 44px;
   position: relative;
   width: var(--logo-w);
   height: var(--logo-h);

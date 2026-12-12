@@ -30,6 +30,7 @@ DEFAULT_CONTENT = {
     "benediction": "신명규 목사",
     "prayer_upcoming_text": "",
     "offering_schedule_text": "",
+    "rotation_month_label": "",
     "offering_info": "• CIMB : JONG SUNG YI / 800 7075 247  |  • 카카오뱅크 : 3333-08-2367968 (예금주 : 이수만)",
 }
 ORDER_LABELS = {
@@ -44,13 +45,14 @@ ORDER_LABELS = {
     "benediction": "헌금기도 및 축도",
 }
 MAX_SERVICE_ITEMS = 29
-DEFAULT_LAYOUT = {"margin_x": 15.0, "block_height": None, "font_size": 10.0, "style": "default"}
+DEFAULT_LAYOUT = {"margin_x": 11.0, "block_height": None, "font_size": 10.0, "style": "minimal"}
 STYLES = ("default", "classic", "minimal", "split")
 LIMITS = {
     "announcements": 800,
     "offering_info": 500,
     "prayer_upcoming_text": 300,
     "offering_schedule_text": 400,
+    "rotation_month_label": 20,
     "hymn": 250,
     "prayer": 200,
     "scripture": 250,
@@ -116,10 +118,29 @@ def _order(value: object) -> list:
     return items
 
 
+def _rotation_table(value: object) -> list[dict]:
+    if value is None:
+        return []
+    if not isinstance(value, list) or len(value) > 6:
+        raise ValidationError("로테이션 표는 최대 6행까지 입력할 수 있습니다.")
+    rows: list[dict] = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise ValidationError("로테이션 표 행 형식이 올바르지 않습니다.")
+        raw_date = item.get("date") if item.get("date") is not None else item.get("label", "")
+        date_text = _text(str(raw_date), "로테이션 날짜", 40)
+        prayer_text = _text(str(item.get("prayer", "")), "로테이션 대표기도", 60)
+        offering_text = _text(str(item.get("offering", "")), "로테이션 헌금위원", 60)
+        if not (date_text or prayer_text or offering_text):
+            continue
+        rows.append({"date": date_text, "prayer": prayer_text, "offering": offering_text})
+    return rows
+
+
 def normalize(payload: object) -> dict:
     if not isinstance(payload, dict):
         raise ValidationError("입력 내용은 JSON 객체여야 합니다.")
-    known = set(DEFAULT_CONTENT) | {"reference_date", "service_date", "layout", "order"}
+    known = set(DEFAULT_CONTENT) | {"reference_date", "service_date", "layout", "order", "rotation_table"}
     if set(payload) - known:
         raise ValidationError("알 수 없는 입력 항목이 있습니다.")
     reference = _date(payload.get("reference_date", local_today().isoformat()), "기준 날짜")
@@ -134,12 +155,14 @@ def normalize(payload: object) -> dict:
         "offering_info": "온라인 헌금 안내",
         "prayer_upcoming_text": "대표기도 안내",
         "offering_schedule_text": "헌금위원 안내",
+        "rotation_month_label": "로테이션 월 표시",
     }
     required = {"service_title", "scripture", "preacher", "sermon"}
     for key, default in DEFAULT_CONTENT.items():
         label = field_names.get(key) or ORDER_LABELS[key]
         result[key] = _text(payload.get(key, default), label, LIMITS.get(key, 150), required=key in required)
     result["order"] = _order(payload.get("order", list(ORDER_LABELS)))
+    result["rotation_table"] = _rotation_table(payload.get("rotation_table", []))
     supplied_layout = payload.get("layout", {})
     if not isinstance(supplied_layout, dict) or set(supplied_layout) - set(DEFAULT_LAYOUT):
         raise ValidationError("양식 설정이 올바르지 않습니다.")
@@ -161,12 +184,12 @@ def normalize(payload: object) -> dict:
 # 붙여넣은 메시지의 "라벨: 내용" 줄을 편집 칸에 연결한다. 라벨은 공백을 뺀 형태로 비교한다.
 MESSAGE_LABELS = {
     "sermon": ("제목", "설교제목", "설교", "말씀제목"),
-    "scripture": ("본문", "말씀", "성경본문", "본문말씀"),
-    "hymn": ("찬양", "찬송", "찬송가", "찬송찬양"),
-    "response_song": ("결단찬양", "결단찬송", "결단"),
-    "offering_song": ("헌금찬양", "헌금찬송", "봉헌찬양"),
+    "scripture": ("본문", "말씀", "성경본문", "본문말씀", "설교본문", "말씀본문"),
+    "hymn": ("찬양", "찬송", "찬송가", "찬송찬양", "예배찬송가", "예배찬송", "예배찬양", "경배와찬양"),
+    "response_song": ("결단찬양", "결단찬송", "결단", "설교후찬양", "설교후찬송", "말씀후찬양", "말씀후찬송", "응답찬양"),
+    "offering_song": ("헌금찬양", "헌금찬송", "봉헌찬양", "봉헌송"),
     "prayer": ("기도", "기도자", "대표기도"),
-    "preacher": ("설교자", "설교목사", "말씀전하는분"),
+    "preacher": ("설교자", "설교목사", "말씀전하는분", "설교말씀"),
     "announcements": ("교회소식", "교회소식및광고", "광고", "소식", "공지"),
     "benediction": ("축도", "헌금기도및축도", "헌금기도"),
     "creed": ("사도신경", "신앙고백"),
@@ -245,6 +268,8 @@ def parse_message(text: object) -> dict:
         value = "\n".join(lines) if key in ("announcements", "offering_info") else " ".join(lines)
         if key == "scripture":
             value = re.sub(r"(?<=\d)\s*[-–—]\s*(?=\d)", "~", value)
+        elif key == "hymn":
+            value = normalize_hymn(value)
         result[key] = value
     return {"fields": result, "ignored": ignored, "unknown": unknown}
 
@@ -256,11 +281,33 @@ class Document:
     meta: dict
 
 
+def _normalize_hymn_line(line: str) -> str:
+    trimmed = line.strip()
+    if not trimmed or re.match(r"^\d+\s*장(?:\s+|$)", trimmed):
+        return trimmed
+    match = re.match(r"^(.*?)\s*[\(（]\s*(?:새찬송가\s*|찬송가\s*)?(\d{1,3})\s*장?\s*[\)）]\s*$", trimmed)
+    if not match:
+        return trimmed
+    title = match.group(1).strip()
+    number = match.group(2)
+    return f"{number}장 {title}" if title else f"{number}장"
+
+
+def normalize_hymn(value: str) -> str:
+    if not value:
+        return value
+    return "\n".join(_normalize_hymn_line(line) for line in value.split("\n"))
+
+
+def _space_korean_title(name: str) -> str:
+    return re.sub(r"([가-힣]{2,4})(집사|권사|장로|목사|전도사|성도)$", r"\1 \2", name)
+
+
 def _format_offering_song(song: str, member: str) -> str:
-    clean_member = member.strip()
+    clean_member = _space_korean_title(member.strip())
     if not clean_member:
         return song
-    tag = f"(헌금위원: {clean_member})"
+    tag = f"헌금위원: {clean_member}"
     lines = [
         line.rstrip()
         for line in song.split("\n")
@@ -275,7 +322,11 @@ def build(data: dict) -> Document:
     for item in data["order"]:
         if isinstance(item, str):
             if item == "sermon":
-                value = f'{data["preacher"]} : {data["sermon"]}'
+                sermon_title = data["sermon"].strip()
+                preacher_name = data["preacher"].strip()
+                value = f"{sermon_title}\n{preacher_name}" if preacher_name else sermon_title
+            elif item == "hymn":
+                value = normalize_hymn(data["hymn"])
             elif item == "offering_song":
                 value = _format_offering_song(data["offering_song"], data.get("offering_member", ""))
             else:

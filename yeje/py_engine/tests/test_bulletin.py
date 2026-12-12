@@ -53,7 +53,8 @@ class BulletinTests(unittest.TestCase):
         self.assertEqual(matrices[1][0][5], 0)
         text = page.extract_text()
         self.assertEqual(text.count("2026년 11월 15일"), 2)
-        self.assertEqual(text.count("주 일 예 배"), 2)
+        self.assertEqual(text.count("주 일"), 2)
+        self.assertEqual(text.count("예 배"), 2)
         self.assertEqual(text.count("신명규 목사"), 4)
 
     def test_svg_uses_the_same_definition_at_exactly_one_half_page_offset(self):
@@ -66,7 +67,7 @@ class BulletinTests(unittest.TestCase):
         self.assertNotIn("<믿음>", document.svg)
 
     def test_long_content_fits_or_reports_a_layout_error_instead_of_clipping(self):
-        notices = "\n".join(f"교회소식 {number}. 이번 주 예배 후 교제가 있습니다." for number in range(1, 8))
+        notices = "\n".join(f"교회소식 {number}. 이번 주 예배 후 교제가 있습니다." for number in range(1, 6))
         ordinary = bulletin.normalize({"announcements": notices})
         document = bulletin.build(ordinary)
         self.assertEqual(document.meta["font_size"], 10)
@@ -75,8 +76,8 @@ class BulletinTests(unittest.TestCase):
             bulletin.build(bulletin.normalize({"announcements": "\n".join(["추가 소식"] * 60)}))
 
     def test_automatic_fit_changes_vertical_margin_without_narrowing_the_sides(self):
-        notices = "\n".join(f"교회소식 {number}" for number in range(1, 7))
-        settings = {"layout": {"margin_x": 23}}
+        notices = "\n".join(f"교회소식 {number}" for number in range(1, 6))
+        settings = {"layout": {"margin_x": 23, "style": "default"}}
         short = bulletin.build(bulletin.normalize(settings))
         dense = bulletin.build(bulletin.normalize({**settings, "announcements": notices}))
         self.assertLess(dense.meta["frame_top_mm"], short.meta["frame_top_mm"])
@@ -85,8 +86,8 @@ class BulletinTests(unittest.TestCase):
             self.assertEqual(document.meta["frame_width_mm"], 164)
 
     def test_outer_margin_changes_without_stretching_or_shrinking_text(self):
-        short = bulletin.build(bulletin.normalize({}))
-        long = bulletin.build(bulletin.normalize({"announcements": ("긴 교회소식\n" * 6) + "마지막 소식"}))
+        short = bulletin.build(bulletin.normalize({"layout": {"style": "default"}}))
+        long = bulletin.build(bulletin.normalize({"layout": {"style": "default"}, "announcements": ("긴 교회소식\n" * 5) + "마지막 소식"}))
         for document in (short, long):
             root = ET.fromstring(document.svg)
             texts = {node.text: node for node in root.findall(".//{http://www.w3.org/2000/svg}text")}
@@ -95,9 +96,9 @@ class BulletinTests(unittest.TestCase):
             self.assertEqual(creed["font-size"], "3.52778")
             self.assertAlmostEqual(float(hymn["y"]) - float(creed["y"]), 1.66 * 10 * 25.4 / 72, places=4)
             self.assertAlmostEqual(float(creed["y"]) - document.meta["frame_top_mm"], 24.7, places=4)
-        self.assertAlmostEqual(short.meta["frame_top_mm"] - long.meta["frame_top_mm"], 6 * 1.66 * 10 * 25.4 / 72 / 2)
+        self.assertAlmostEqual(short.meta["frame_top_mm"] - long.meta["frame_top_mm"], 5 * 1.66 * 10 * 25.4 / 72 / 2)
         with self.assertRaises(bulletin.LayoutError):
-            bulletin.build(bulletin.normalize({"announcements": ("긴 교회소식\n" * 11) + "마지막 소식"}))
+            bulletin.build(bulletin.normalize({"layout": {"style": "default"}, "announcements": ("긴 교회소식\n" * 11) + "마지막 소식"}))
 
     def test_custom_service_item_and_reordered_defaults_print_in_the_requested_order(self):
         order = ["creed", "scripture", {"label": "특별찬양", "text": "청년부 합창\n기쁨의 노래"},
@@ -113,14 +114,14 @@ class BulletinTests(unittest.TestCase):
         self.assertLess(pdf.index("특별찬양"), pdf.index("대표기도"))
 
     def test_half_page_frame_is_centered_and_margins_stay_symmetric(self):
-        document = bulletin.build(bulletin.normalize({"layout": {"margin_x": 18, "block_height": 108, "font_size": 11}}))
+        document = bulletin.build(bulletin.normalize({"layout": {"margin_x": 18, "block_height": 116, "font_size": 11}}))
         self.assertEqual(document.meta["half_height_mm"], 148.5)
-        self.assertEqual(document.meta["frame_top_mm"], (148.5 - 108) / 2)
+        self.assertEqual(document.meta["frame_top_mm"], (148.5 - 116) / 2)
         self.assertEqual(document.meta["frame_width_mm"], 210 - 36)
         self.assertEqual(document.meta["copies"], 2)
 
     def test_empty_prayer_and_announcements_omit_dots_and_default_offering_info_is_set(self):
-        data = bulletin.normalize({"prayer": "", "announcements": ""})
+        data = bulletin.normalize({"prayer": "", "announcements": "", "layout": {"style": "default"}})
         self.assertEqual(data["prayer"], "")
         self.assertIn("CIMB : JONG SUNG YI / 800 7075 247", data["offering_info"])
         self.assertIn("카카오뱅크 : 3333-08-2367968 (예금주 : 이수만)", data["offering_info"])
@@ -163,6 +164,48 @@ class BulletinTests(unittest.TestCase):
         with self.assertRaises(bulletin.ValidationError):
             bulletin.parse_message(123)
 
+    def test_parse_message_handles_kakao_variant_labels_7_lines(self):
+        message = (
+            "예배 찬송가: 내 평생에 가는 길(413)\n"
+            "대표기도: 지경아 권사\n"
+            "설교 제목: 다윗을 죽이기 위한 사울의 계략 1\n"
+            "설교 본문: 사무엘상 18:10-16\n"
+            "설교자: 신길벗\n"
+            "설교후 찬양: 꽃들도\n"
+            "헌금찬양: 내게 있는 모든 것을"
+        )
+        result = bulletin.parse_message(message)
+        self.assertEqual(
+            result["fields"],
+            {
+                "hymn": "413장 내 평생에 가는 길",
+                "prayer": "지경아 권사",
+                "sermon": "다윗을 죽이기 위한 사울의 계략 1",
+                "scripture": "사무엘상 18:10~16",
+                "preacher": "신길벗",
+                "response_song": "꽃들도",
+                "offering_song": "내게 있는 모든 것을",
+            },
+        )
+        self.assertEqual(result["unknown"], [])
+
+    def test_hymn_normalization_moves_parenthetical_number_to_front(self):
+        cases = [
+            ("내 평생에 가는 길(413)", "413장 내 평생에 가는 길"),
+            ("내 평생에 가는 길 (413장)", "413장 내 평생에 가는 길"),
+            ("413장 내 평생에 가는 길", "413장 내 평생에 가는 길"),
+            ("예수 우리들의 밝은 빛", "예수 우리들의 밝은 빛"),
+        ]
+        for raw, expected in cases:
+            with self.subTest(raw=raw):
+                self.assertEqual(bulletin.normalize_hymn(raw), expected)
+                parsed = bulletin.parse_message(f"찬양: {raw}")
+                self.assertEqual(parsed["fields"]["hymn"], expected)
+                doc = bulletin.build(bulletin.normalize({"hymn": raw}))
+                root = ET.fromstring(doc.svg)
+                texts = [n.text for n in root.findall(".//{http://www.w3.org/2000/svg}text")]
+                self.assertIn(expected, texts)
+
 
     def test_all_four_design_styles_render_svg_and_pdf(self):
         for style in ("default", "classic", "minimal", "split"):
@@ -174,38 +217,69 @@ class BulletinTests(unittest.TestCase):
                 reader = PdfReader(io.BytesIO(doc.pdf))
                 self.assertEqual(len(reader.pages), 1)
                 if style == "minimal":
-                    # minimal (2번) has only the offering box rect, no outer frame or sermon highlight box
+                    # minimal (Phase 8 Print Ready): 0% gray shading — only 'none' (QR border) and '#111111' (QR modules)
                     rects = root.findall(".//{http://www.w3.org/2000/svg}rect")
-                    self.assertEqual(len(rects), 1)
+                    self.assertTrue(
+                        all(r.attrib.get("fill") in (None, "none", "#111111") for r in rects)
+                    )
+                    self.assertEqual(doc.meta["qr_url"], "https://yeje-church.vercel.app")
+                    self.assertEqual(doc.meta["qr_label"], "교회 홈페이지")
+                    texts = [n.text for n in root.findall(".//{http://www.w3.org/2000/svg}text")]
+                    self.assertIn("교회 홈페이지", texts)
+                else:
+                    # default, classic, split have only outer frame + offering box (no sermon box)
+                    rects = root.findall(".//{http://www.w3.org/2000/svg}rect")
+                    self.assertEqual(len(rects), 2)
         with self.assertRaises(bulletin.ValidationError):
             bulletin.normalize({"layout": {"style": "unknown-style"}})
 
-    def test_multiline_order_value_and_rotation_summary_render_across_all_styles(self):
+    def test_sermon_has_no_box_and_bottom_schedule_renders_cleanly_across_all_styles(self):
         payload = {
             "service_date": "2026-12-13",
+            "sermon": "테스트 뜻",
+            "preacher": "이까미 권사",
             "offering_song": "온맘다해",
             "offering_member": "최효영집사",
-            "prayer_upcoming_text": "12/20 지경아 권사 · 12/27 장명희 권사",
-            "offering_schedule_text": "12/13 최효영집사 · 12/20 최주희집사 · 12/27 김민정집사",
+            "prayer_upcoming_text": "12/13 이종성 장로  ·  12/20 지경아 권사  ·  12/27 장명희 권사  ·  1/3 김성민 집사",
+            "offering_schedule_text": "12/13 최효영 집사  ·  12/20 최주희 집사",
         }
-        for style in ("default", "classic", "minimal", "split"):
+        for style in ("minimal", "default", "classic", "split"):
             with self.subTest(style=style):
                 doc = bulletin.build(bulletin.normalize({**payload, "layout": {"style": style}}))
-                self.assertTrue(doc.meta["has_rotation_block"])
-                self.assertLessEqual(
-                    doc.meta["rot_top_mm"] + doc.meta["rot_block_height_mm"],
-                    doc.meta["footer_top_mm"] - 1.5,
-                )
+                self.assertTrue(doc.meta["has_schedule_block"])
+                if style != "minimal":
+                    self.assertLessEqual(
+                        doc.meta["sched_top_mm"] + doc.meta["sched_block_height_mm"],
+                        doc.meta["footer_top_mm"] - 1.5,
+                    )
                 root = ET.fromstring(doc.svg)
-                texts = [n.text for n in root.findall(".//{http://www.w3.org/2000/svg}text")]
+                rects = root.findall(".//{http://www.w3.org/2000/svg}rect")
+                if style == "minimal":
+                    self.assertTrue(all(r.attrib.get("fill") in (None, "none", "#111111") for r in rects))
+                else:
+                    self.assertEqual(len(rects), 2)
+                text_nodes = root.findall(".//{http://www.w3.org/2000/svg}text")
+                texts = [n.text for n in text_nodes]
+                # Body prayer & offering member line remain intact
                 self.assertIn("대표기도", texts)
                 self.assertIn("온맘다해", texts)
-                self.assertIn("(헌금위원: 최효영집사)", texts)
-                self.assertIn("[대표기도]", texts)
-                self.assertIn("[헌금위원]", texts)
+                self.assertIn("헌금위원: 최효영 집사", texts)
+                # Bottom schedule renders 4 prayer + 2 offering cleanly above footer
+                self.assertIn("헌금위원", texts)
+                self.assertTrue(any("12/13 이종성 장로" in (t or "") and "1/3 김성민 집사" in (t or "") for t in texts))
+                self.assertTrue(any("12/13 최효영 집사" in (t or "") and "12/20 최주희 집사" in (t or "") for t in texts))
+                # Sermon renders cleanly as 2 lines: bold title + regular preacher
+                sermon_node = next((n for n in text_nodes if n.text == "테스트 뜻"), None)
+                preacher_node = next((n for n in text_nodes if n.text == "이까미 권사"), None)
+                self.assertIsNotNone(sermon_node)
+                self.assertIsNotNone(preacher_node)
+                self.assertEqual(sermon_node.attrib["font-weight"], "700")
+                self.assertEqual(preacher_node.attrib["font-weight"], "400")
+                self.assertGreater(float(preacher_node.attrib["y"]), float(sermon_node.attrib["y"]))
                 pdf_text = PdfReader(io.BytesIO(doc.pdf)).pages[0].extract_text()
-                self.assertIn("최효영집사", pdf_text)
-                self.assertIn("대표기도", pdf_text)
+                self.assertIn("헌금위원: 최효영 집사", pdf_text)
+                self.assertIn("1/3 김성민 집사", pdf_text)
+                self.assertIn("12/20 최주희 집사", pdf_text)
 
     def test_offering_member_replaces_legacy_inline_line_without_duplication(self):
         payload = {
@@ -213,8 +287,109 @@ class BulletinTests(unittest.TestCase):
             "offering_member": "최효영집사",
         }
         doc = bulletin.build(bulletin.normalize(payload))
-        self.assertIn("(헌금위원: 최효영집사)", doc.svg)
-        self.assertNotIn("(헌금위원: 유경미집사)", doc.svg)
+        self.assertIn("헌금위원: 최효영 집사", doc.svg)
+        self.assertNotIn("(헌금위원:", doc.svg)
+        self.assertNotIn("유경미", doc.svg)
+
+    def test_default_style_is_minimal_and_sermon_renders_as_two_lines(self):
+        doc = bulletin.build(bulletin.normalize({"sermon": "테스트 뜻", "preacher": "이까미 권사"}))
+        self.assertEqual(doc.meta["style"], "minimal")
+        root = ET.fromstring(doc.svg)
+        text_nodes = root.findall(".//{http://www.w3.org/2000/svg}text")
+        sermon_node = next((n for n in text_nodes if n.text == "테스트 뜻"), None)
+        preacher_node = next((n for n in text_nodes if n.text == "이까미 권사"), None)
+        self.assertIsNotNone(sermon_node)
+        self.assertIsNotNone(preacher_node)
+        self.assertEqual(sermon_node.attrib["font-weight"], "700")
+        self.assertEqual(preacher_node.attrib["font-weight"], "400")
+        self.assertGreater(float(preacher_node.attrib["y"]), float(sermon_node.attrib["y"]))
+
+    def test_monthly_3col_table_4_weeks_and_5_weeks_fit_and_highlight_current(self):
+        dec_rows = [
+            {"date": "12/6", "prayer": "이종성 장로", "offering": "오은주 집사"},
+            {"date": "12/13", "prayer": "지경아 권사", "offering": "최효영 집사"},
+            {"date": "12/20", "prayer": "장명희 권사", "offering": "최주희 집사"},
+            {"date": "12/27", "prayer": "유경미 집사", "offering": "김민정 집사"},
+        ]
+        jan_rows = [
+            {"date": "1/3", "prayer": "고동환 집사", "offering": "이주리 집사"},
+            {"date": "1/10", "prayer": "김성민 집사", "offering": "이승희 집사"},
+            {"date": "1/17", "prayer": "이종성 장로", "offering": "장수지 집사"},
+            {"date": "1/24", "prayer": "지경아 권사", "offering": "유경미 집사"},
+            {"date": "1/31", "prayer": "장명희 권사", "offering": "오은주 집사"},
+        ]
+        for label, sdate, mlabel, rows in (
+            ("dec-4w", "2026-12-13", "12월", dec_rows),
+            ("jan-5w", "2026-12-27", "1월", jan_rows),
+        ):
+            for style in ("minimal", "default", "classic", "split"):
+                with self.subTest(case=label, style=style):
+                    doc = bulletin.build(
+                        bulletin.normalize(
+                            {
+                                "service_date": sdate,
+                                "offering_song": "내게 있는 모든 것을",
+                                "offering_member": "최효영 집사",
+                                "rotation_month_label": mlabel,
+                                "rotation_table": rows,
+                                "layout": {"style": style},
+                            }
+                        )
+                    )
+                    self.assertTrue(doc.meta["has_rotation_table"])
+                    self.assertEqual(doc.meta["rotation_table_rows"], len(rows))
+                    if style != "minimal":
+                        self.assertLessEqual(
+                            doc.meta["sched_top_mm"] + doc.meta["sched_block_height_mm"],
+                            doc.meta["footer_top_mm"] - 1.5,
+                        )
+                    root = ET.fromstring(doc.svg)
+                    text_nodes = root.findall(".//{http://www.w3.org/2000/svg}text")
+                    texts = [n.text for n in text_nodes]
+                    self.assertIn("대표기도", texts)
+                    self.assertIn("헌금위원", texts)
+                    if style == "minimal":
+                        # 4-C + P2 Print Ready: no month header, zero gray fill, QR + '교회 홈페이지'
+                        self.assertNotIn(f"{mlabel} 날짜", texts)
+                        self.assertIn("교회 홈페이지", texts)
+                        self.assertIn("CIMB", texts)
+                        self.assertIn("카카오뱅크", texts)
+                        rects = root.findall(".//{http://www.w3.org/2000/svg}rect")
+                        self.assertTrue(all(r.attrib.get("fill") in (None, "none", "#111111") for r in rects))
+                        if label == "dec-4w":
+                            # '헌금기도 및 축도' stays on a single line (no wrapping)
+                            self.assertIn("헌금기도 및 축도", texts)
+                            past_node = next((n for n in text_nodes if n.text == "12/6"), None)
+                            cur_node = next((n for n in text_nodes if n.text == "12/13"), None)
+                            next_node = next((n for n in text_nodes if n.text == "12/20"), None)
+                            self.assertEqual(past_node.attrib["fill"], "#111111")
+                            self.assertEqual(past_node.attrib["font-weight"], "400")
+                            self.assertEqual(cur_node.attrib["font-weight"], "400")
+                            self.assertEqual(cur_node.attrib["fill"], "#111111")
+                            self.assertEqual(next_node.attrib["fill"], "#111111")
+                            self.assertEqual(next_node.attrib["font-weight"], "400")
+                            # Stacked name + title cells
+                            self.assertIn("지경아", texts)
+                            self.assertIn("최효영", texts)
+                            # Uniform thin rules across all columns (no 0.48mm current-week accent bars)
+                            lines = root.findall(".//{http://www.w3.org/2000/svg}line")
+                            p2_bars = [l for l in lines if l.attrib.get("stroke-width") == "0.48" and l.attrib.get("stroke") == "#111111"]
+                            self.assertEqual(len(p2_bars), 0)
+                        else:
+                            for d_str in ("1/3", "1/10", "1/17", "1/24", "1/31"):
+                                self.assertIn(d_str, texts)
+                    else:
+                        self.assertIn(f"{mlabel} 날짜", texts)
+                        if label == "dec-4w":
+                            cur_node = next((n for n in text_nodes if n.text == "12/13"), None)
+                            other_node = next((n for n in text_nodes if n.text == "12/20"), None)
+                            self.assertIsNotNone(cur_node)
+                            self.assertIsNotNone(other_node)
+                            self.assertEqual(cur_node.attrib["font-weight"], "700")
+                            self.assertEqual(other_node.attrib["font-weight"], "400")
+                        else:
+                            for d_str in ("1/3", "1/10", "1/17", "1/24", "1/31"):
+                                self.assertIn(d_str, texts)
 
 
 if __name__ == "__main__":

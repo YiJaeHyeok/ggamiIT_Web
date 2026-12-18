@@ -4,7 +4,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const root = path.resolve(__dirname, '..');
 let count = 0;
-for (const page of ['index.html','pixels.html','starcraft.html','zephyrus.html','earth.html']) {
+for (const page of ['index.html','pixels.html','starcraft.html','zephyrus.html','earth.html','apps.html']) {
 const file = path.join(root, page);
 const html = fs.readFileSync(file, 'utf8').replace(/(src|href)="([^"?]+\.(?:js|css))(?:\?[^\"]*)?"/g, (match, attr, asset) => {
   const hash = createHash('sha256').update(fs.readFileSync(path.join(root, asset))).digest('hex').slice(0, 12);

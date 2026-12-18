@@ -16,6 +16,7 @@ const files = [
   'assets/ideas/zephyrus-white.png', 'assets/ideas/zephyrus-white-back.png',
   'assets/ideas/countries.json', 'assets/ideas/country-info.json', 'assets/ideas/earth-night.jpg',
   'pixels.html', 'starcraft.html', 'zephyrus.html', 'earth.html',
+  'apps.html', 'apps.css', 'apps.js',
   'experience.js', 'experience.css', 'earth.css'
 ];
 
